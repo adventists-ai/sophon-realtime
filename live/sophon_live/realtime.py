@@ -199,6 +199,7 @@ class RealtimeSession:
         self.bk_wait: dict = {}                # call_id -> future for back-office tool calls
         self.hold: dict | None = None           # non-interruptible say in progress
         self.held: list = []                   # caller audio held back meanwhile
+        self.applied: tuple | None = None      # (system text, tools) the engine has, so an update that changes neither is not sent again
 
     async def send(self, ev: dict) -> None:
         ev.setdefault("event_id", _id("event"))
@@ -251,13 +252,17 @@ class RealtimeSession:
                 await self.engine.start(instructions=self._sys(), voice=DEFAULT_VOICE, lang=self.lang, tools=tools, history=[])
             except Exception as e:  # noqa: BLE001
                 log.exception("engine start failed"); await self.error(f"engine unavailable: {e}", "server_error"); return
+            self.applied = (self._sys(), json.dumps(tools, sort_keys=True))
             self.tasks = [asyncio.create_task(self._engine_events()), asyncio.create_task(self._idle_feed())]
             log.info("realtime %s started lang=%s tools=%d in=%s out=%s", self.id, self.lang, len(tools), self.in_fmt, self.out_fmt)
-        else:
+        elif (self._sys(), json.dumps(tools, sort_keys=True)) != self.applied:   # clients resend session.update for turn_detection alone
             old_tools = self.engine.cfg["extra_body"].get("tools")
             self.engine.cfg["extra_body"]["tools"] = tools
-            ok, err = await self.engine.set_instructions(self._sys())
-            if not ok:                                         # the engine kept the previous session: say so instead of session.updated
+            res = await self.engine.set_instructions(self._sys())
+            ok, err = res if isinstance(res, tuple) else (res is not False, None)
+            if ok:
+                self.applied = (self._sys(), json.dumps(tools, sort_keys=True))
+            else:                                         # the engine kept the previous session: say so instead of session.updated
                 self.engine.cfg["extra_body"]["tools"] = old_tools
                 self.cfg, self.lang, self.in_fmt, self.out_fmt = before
                 err = err or {}
