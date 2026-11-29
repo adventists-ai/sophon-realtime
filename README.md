@@ -48,9 +48,9 @@ https://github.com/user-attachments/assets/1d9442ef-84b0-45a3-acd4-2d05a9562397
 - **NVV-SuperBench 0.86 (Chinese) and 0.80 (English) with the Tag build: it speaks with tone.** The model decides from the conversation when to laugh, sigh, breathe or clear its throat, and the voice performs it instead of reading the tag aloud.
 - **Speaks your language: Chinese, English and five European languages, with more on the way.** Italian, German, Spanish, French and Portuguese work out of the box, Japanese and Russian run on Flash, and Korean is next. See [Languages](#languages).
 - **Full-Duplex-Bench v1.0 turn-taking 97.3 (32B) and 96.3–98.6 (4B builds): #1 among open models, level with closed GPT-Realtime (96.0).** It waits through your pauses, takes its turn on time and stops when you cut in (PersonaPlex 68.7, Haru-4B 64.7, Moshi 49.4). The 4B builds run on one consumer GPU or a Mac.
-- **Fast: first audio in about 0.25 s with E2E and 0.31 s with Flash.** It listens the whole time you talk and drafts its reply as you go. When you cut in, it stops and answers your new question.
+- **Fast, and faster than at launch: first audio in about 0.22 s with Flash and 0.25 s with E2E.** It listens the whole time you talk and drafts its reply as you go. When you cut in, it stops and answers your new question. It stays fast under load: 40 users on one GPU still get first audio in about 0.33 s (Flash).
 - **Full-Duplex-Bench v3 tool calling: Pass@1 48%, ahead of Grok (43%), with a 100% response rate: it gets work done.** [Live mode](live/README.md) lets it work together with a larger backend model, and it is compatible with the OpenAI GPT-Live interface format. Every reply comes with an auditable transcript.
-- **One 80 GB GPU for every build, one command.** Tag and Flash are served by vLLM-Omni; up to 16 (Tag, E2E) or 40 (Flash) concurrent users per GPU. Apache-2.0 code and weights, free for commercial use.
+- **One 80 GB GPU for every build, one command.** Tag and Flash are served by vLLM-Omni; up to 16 (Tag, E2E) or 40 (Flash) concurrent users per GPU. Native support is being upstreamed into vLLM-Omni ([#11149](https://github.com/vllm-project/vllm-omni/pull/11149), in review); in our tests it is as fast or faster. Apache-2.0 code and weights, free for commercial use.
 
 <p align="center">
   <img src="docs/assets/bench/fdb1_turn_en.png" width="49%" alt="Full-Duplex-Bench v1.0 turn-taking, open models">
@@ -100,7 +100,7 @@ All three builds share the same brain: one 32B model that listens to your voice,
 | How it speaks | The brain writes the reply with sound tags (`[laughter]`, `[sigh]`, `<strong>…</strong>` …); an expressive speech model performs them | Same tagged reply, spoken by a lighter, faster speech model (one forward pass per 80 ms frame) | No speech-token model: a compact talker (about 350M parameters) reads the tagged reply as it is written and generates continuous voice vectors directly; a decoder turns them into sound |
 | Best for | Expressive voice: companions, characters, demos | Speed and scale: customer service, in-car, many users per GPU | Expressive voice with the fastest first audio; our own engine, easy to modify |
 | Non-verbal sounds (NVV-SuperBench, en / zh) | **0.80 / 0.86** | 0.63 / 0.77 | 0.75 / 0.85 |
-| First audio, one user | ~0.6 s | 0.31 s | **~0.25 s** |
+| First audio, one user | ~0.45 s | **0.22 s** | **~0.25 s** |
 | Users per 80 GB GPU (recommended) | 16 | **40** | 16 |
 | Zero-shot voice cloning | **yes**, from a 3–10 s clip ([how](tag/README.md#zero-shot-voice-cloning)) | **yes**, from a 3–10 s clip ([how](flash/README.md#zero-shot-voice-cloning)) | **yes**, from a 5–12 s clip ([how](e2e/README.md#zero-shot-voice-cloning-new-in-130)) |
 | GPUs | **1** × 80 GB | **1** × 80 GB | **1** × 80 GB |
@@ -241,7 +241,7 @@ The E2E build has no speech-token model in the middle. A compact talker (about 3
 
 Measured from a fresh install on one H100: first audio for one user in about 0.25 s; 16 users arriving within 10 s get first audio in 0.44 s (median) / 0.56 s (P90) with no reply falling behind playback. NVV-SuperBench: 0.75 (English) / 0.85 (Chinese). Full table in [docs/deploy.md](docs/deploy.md#performance-one-h100-80-gb-measured-from-a-fresh-install). This build speaks Chinese and English with one built-in voice; for voice cloning or more languages use Tag or Flash.
 
-E2E can be served in two ways, with the same weights and the same voice: by our own engine ([docs/deploy.md](docs/deploy.md), the numbers above), or as one vLLM-Omni model like Tag and Flash ([e2e/](e2e/README.md): `/v1/realtime` and `/v1/chat/completions`; first audio about 0.35 s for one user and 0.58–0.65 s (median) for 16). Both are measured on an H100. The E2E voice stages run about 2× slower on an RTX PRO 6000 (about 4–8 users per GPU); on such cards use Tag or Flash if you need more users per GPU.
+E2E can be served in two ways, with the same weights and the same voice: by our own engine ([docs/deploy.md](docs/deploy.md), the numbers above), or as one vLLM-Omni model like Tag and Flash ([e2e/](e2e/README.md): `/v1/realtime` and `/v1/chat/completions`; first audio about 0.3 s for one user and 0.35 s (median) for 16). Both are measured on an H100. The E2E voice stages run about 2× slower on an RTX PRO 6000 (about 4–8 users per GPU); on such cards use Tag or Flash if you need more users per GPU.
 
 ## Fine-tuning
 

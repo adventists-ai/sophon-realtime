@@ -11,10 +11,12 @@ step, so **first audio is faster and concurrency is higher**; the Tag build laug
 
 | Load | First audio median / P90 | Stall (median) |
 |---|---|---|
-| 1 stream | **0.31 / 0.34 s** | 0 |
-| 20 streams (arriving over 10 s) | 0.45 / 0.52 s | 0.09 s |
-| 40 streams (over 10 s) | 0.58 / 0.67 s | 0.37 s |
-| 64 streams (over 8 s) | 0.84 / 1.03 s | 1.9 s (queueing) |
+| 1 stream | **0.22 / 0.23 s** | 0 |
+| 20 streams (arriving over 10 s) | 0.29 / 0.31 s | 0 |
+| 40 streams (over 10 s) | 0.33 / 0.37 s | 0.01 s |
+| 64 streams (over 8 s) | 0.46 / 0.66 s | 0.13 s (6 of 64 fell more than 0.3 s behind) |
+
+Measured on 2026-11-29 with release 1.6.3 (CUDA MPS and TensorRT on, as `start.sh` sets them up): a short spoken question, `/v1/chat/completions`, after warm-up. At launch: 0.31 s for one stream, 0.58 / 0.67 s for 40.
 
 - **Up to about 40 concurrent streams per 80 GB GPU is recommended.** For more, run one instance per GPU behind a load balancer.
 - Memory: about 55 GB per instance. The first start compiles kernels (about 10 min); later starts take 5–8 min.

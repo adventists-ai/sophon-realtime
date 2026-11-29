@@ -78,11 +78,14 @@ Spoken question in, spoken answer out, `/v1/chat/completions`, users arriving wi
 
 | Concurrent users | First audio, median / P90 | Replies that fall more than 0.3 s behind playback | Own engine, for comparison |
 |---|---|---|---|
-| 1 | about 0.35 s | 0 | 0.25 s |
-| 8 | 0.40–0.45 / 0.84–0.95 s | 0 of 8 | 0.44 / 0.77 s, 0 of 8 |
-| **16** | **0.58–0.65 / 0.71–0.87 s** | 0–2 of 16 (by at most 0.4 s) | 0.44 / 0.56 s, 0 of 16 |
-| 24 | 0.79–0.88 / 1.7–2.8 s | 1–3 of 24 | 0.58 / 0.94 s, 7 of 24 |
-| 16 users × 5 turns each | 0.64 / 0.84–0.91 s | 0–1 of 80 | 0.51 / 0.62 s, 10 of 80 |
+| 1 | about 0.3 s | 0 | 0.25 s |
+| 8 | 0.30 / 0.32 s | 0 of 8 | 0.44 / 0.77 s, 0 of 8 |
+| **16** | **0.35 / 0.48 s** | 0 of 16 | 0.44 / 0.56 s, 0 of 16 |
+| 24 | 0.59 / 0.83 s | 1 of 24 | 0.58 / 0.94 s, 7 of 24 |
+| 32 | 0.71 / 0.95 s | 3 of 32 | 0.67 / 0.80 s, 23 of 32 |
+| 16 users × 5 turns each (1.1.4) | 0.64 / 0.84–0.91 s | 0–1 of 80 | 0.51 / 0.62 s, 10 of 80 |
+
+Measured on 2026-11-29 with release 1.6.3 (CUDA MPS and TensorRT on, as `start.sh` sets them up): a short spoken question, `/v1/chat/completions`, after warm-up. The own-engine column was measured with 1.1.3 and has not been re-run.
 
 - **Recommended: up to 16 concurrent users per GPU.**
 - Full duplex (`/v1/realtime`): about 0.45 s (median) from the end of your speech to the first voice.

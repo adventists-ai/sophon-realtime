@@ -85,12 +85,14 @@ python client_example.py --wav my_question.wav --lang en --voice alice
 
 | Concurrent users (arriving within 10 s) | First audio, median / max | Stutter (median) |
 |---|---|---|
-| 1 | 0.67 s | ~0 |
-| 8 | 0.61 / 0.76 s | 0 |
-| **16** | **0.75 / 1.07 s** | 0.06 s |
-| 24 | 1.36 / 2.11 s | 0.39 s (queueing starts) |
+| 1 | 0.43 s | 0 |
+| 8 | 0.46 / 0.50 s | 0 |
+| **16** | **0.49 / 0.58 s** | 0 |
+| 24 | 0.65 / 0.90 s | 0 |
 
-- Full duplex (`/v1/realtime`): about 0.7 s from the end of your speech to the first voice.
+Measured on 2026-11-29 with release 1.6.3 (CUDA MPS and TensorRT on, as `start.sh` sets them up): a short spoken question, `/v1/chat/completions`, after warm-up. At launch (1.0) the same test gave 0.67 s for one user and 0.75 / 1.07 s for 16.
+
+- Full duplex (`/v1/realtime`): about 0.7 s from the end of your speech to the first voice (measured at launch).
 - **These numbers need TensorRT.** `install.sh` installs it. Without it the voice runs in plain PyTorch and is about 3× slower under load
   (16 users: first audio ~2.4 s, 1–1.5 s of stutter). Check the server log for `Loaded flow-estimator TensorRT engine`.
 - **Recommended: up to 16 concurrent users per GPU.**
