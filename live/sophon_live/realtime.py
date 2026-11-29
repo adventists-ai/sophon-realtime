@@ -708,9 +708,10 @@ class RealtimeSession:
                 erid = e.get("rid")
                 if (erid or "_") in self.dropped:
                     self.dropped.discard(erid or "_"); continue
-                r = next((x for x in self._open if x.get("erid") == erid and not x["done"]), None) if erid else None
+                opn = getattr(self, "_open", [])                 # unset until a first response is tracked (a first reply that is only a call)
+                r = next((x for x in opn if x.get("erid") == erid and not x["done"]), None) if erid else None
                 if r is None:
-                    r = next((x for x in self._open if not x["done"] and x["audio"]), None)
+                    r = next((x for x in opn if not x["done"] and x["audio"]), None)
                 if r is not None:
                     await self._finish(r)
             elif t == "cancel":
