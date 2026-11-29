@@ -199,6 +199,7 @@ class RealtimeSession:
         self.bk_wait: dict = {}                # call_id -> future for back-office tool calls
         self.hold: dict | None = None           # non-interruptible say in progress
         self.held: list = []                   # caller audio held back meanwhile
+        self.dropped: set = set()              # engine reply ids of responses the client cancelled: their late audio is not sent
         self.applied: tuple | None = None      # (system text, tools) the engine has, so an update that changes neither is not sent again
 
     async def send(self, ev: dict) -> None:
@@ -343,7 +344,15 @@ class RealtimeSession:
                 log.info("realtime %s: %d tool result(s) -> follow-up", self.id, len(outs))
             # otherwise the engine answers on its own turn detection; nothing to force
         elif t == "response.cancel":
-            pass
+            r = self.resp
+            if r is None or r["done"]:
+                await self.error("Cancellation failed: no active response found", "response_cancel_not_active", eid)
+            else:
+                self.dropped.add(r.get("erid") or "_")         # "_": an engine without reply ids, until its next reply is done
+                await self._finish(r, "cancelled")
+                cancel = getattr(self.engine, "cancel", None)  # an engine that can stop generating does; otherwise its audio is dropped here
+                if cancel is not None:
+                    await cancel()
         elif t == "conversation.item.truncate":
             await self.send({"type": "conversation.item.truncated", "item_id": ev.get("item_id"), "content_index": ev.get("content_index", 0),
                              "audio_end_ms": ev.get("audio_end_ms", 0)})
@@ -659,6 +668,8 @@ class RealtimeSession:
             e = await q.get(); t = e["t"]
             if t in ("audio", "text"):
                 erid = e.get("rid")
+                if (erid or "_") in self.dropped:
+                    continue                                   # the rest of a reply the client cancelled
                 r = self._route(erid)
                 if r is None:
                     r = await self._begin(erid=erid); self._track(r)
@@ -687,6 +698,8 @@ class RealtimeSession:
                 await self._call(e)
             elif t == "done":
                 erid = e.get("rid")
+                if (erid or "_") in self.dropped:
+                    self.dropped.discard(erid or "_"); continue
                 r = next((x for x in self._open if x.get("erid") == erid and not x["done"]), None) if erid else None
                 if r is None:
                     r = next((x for x in self._open if not x["done"] and x["audio"]), None)
