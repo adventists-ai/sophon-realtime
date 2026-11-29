@@ -314,8 +314,9 @@ class RealtimeSession:
                 fut = self.bk_wait.pop(item.get("call_id"), None)
                 if fut is not None:
                     if not fut.done(): fut.set_result(str(item.get("output", "")))
-                else:
-                    self.pending_outputs.append((item.get("call_id"), str(item.get("output", ""))))
+                else:                                          # one output per call: a later one (a final after an interim) replaces it
+                    cid = item.get("call_id")
+                    self.pending_outputs = [(c, o) for c, o in self.pending_outputs if c != cid] + [(cid, str(item.get("output", "")))]
                 item = dict(item, id=item.get("id") or _id("item"), object="realtime.item", status="completed")
                 await self.send({"type": "conversation.item.added", "previous_item_id": ev.get("previous_item_id"), "item": item})
                 await self.send({"type": "conversation.item.done", "previous_item_id": ev.get("previous_item_id"), "item": item})
