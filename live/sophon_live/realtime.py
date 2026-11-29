@@ -199,6 +199,7 @@ class RealtimeSession:
         self.bk_wait: dict = {}                # call_id -> future for back-office tool calls
         self.hold: dict | None = None           # non-interruptible say in progress
         self.held: list = []                   # caller audio held back meanwhile
+        self.text_only = False                 # the client's latest item is text, which this gateway does not feed to the engine
         self.dropped: set = set()              # engine reply ids of responses the client cancelled: their late audio is not sent
         self.applied: tuple | None = None      # (system text, tools) the engine has, so an update that changes neither is not sent again
 
@@ -326,6 +327,7 @@ class RealtimeSession:
                 item = dict(item, id=item.get("id") or _id("item"), object="realtime.item", status="completed")
                 await self.send({"type": "conversation.item.created", "previous_item_id": ev.get("previous_item_id"), "item": item})
                 log.info("realtime %s: text/other item ignored (speech input only): %s", self.id, str(item)[:120])
+                self.text_only = True
         elif t == "response.create" and isinstance((ev.get("response") or {}).get("say"), str):
             await self._say(ev)
         elif t == "response.create":
@@ -334,6 +336,12 @@ class RealtimeSession:
                 self.resp["closing"] = True                   # the lead-in still playing: its remaining audio stays with it
             r = await self._begin(meta)
             r["forced"] = True; self._track(r)
+            text_only, self.text_only = self.text_only or "input" in (ev.get("response") or {}), False
+            if text_only and not self.pending_outputs:
+                # an answer to text (a greeting, an out-of-band response.input) cannot be made: end the response at once rather than
+                # leaving it open for 12 s, which holds back the client's next response.create (tool results included)
+                log.info("realtime %s: response.create for text input ended empty (speech input only)", self.id)
+                await self._finish(r); return
             r["empty_timer"] = asyncio.get_running_loop().call_later(12.0, lambda: asyncio.ensure_future(self._finish_if_empty(r)))
             if self.pending_outputs:
                 outs, self.pending_outputs = self.pending_outputs, []
