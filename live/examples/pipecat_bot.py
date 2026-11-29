@@ -12,7 +12,7 @@ Bot:
     SOPHON_URL=ws://YOUR_SERVER:8780/v1/realtime python pipecat_bot.py
     # then open http://localhost:7860/client in a browser and talk
 
-Tested with Pipecat v1.15.0. Maintained by Adventists AI (the Sophon-Realtime authors).
+Tested with Pipecat v1.17.0. Maintained by Adventists AI (the Sophon-Realtime authors).
 """
 
 import os
@@ -46,7 +46,7 @@ async def run_bot(transport: BaseTransport, runner_args: RunnerArguments):
         base_url=SOPHON_URL,
         settings=OpenAIRealtimeLLMService.Settings(
             model="sophon-realtime",
-            system_instruction="You are a friendly voice assistant. Keep replies to one or two short sentences.",
+            system_instruction="You are Nova, a friendly voice assistant. Keep replies to one or two short sentences.",
         ),
     )
 

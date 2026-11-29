@@ -4,6 +4,13 @@ One version number for the whole Sophon-Realtime v1 family: the code in this rep
 ModelScope (git tags with the same name) and the `sophon-realtime` package on PyPI. Each entry says which builds changed.
 Second digit: new features or new weights; third digit: fixes only.
 
+## Unreleased (2026-11-30)
+
+- LiveKit and Pipecat guide with measurements, both protocols (Realtime and GPT-Live): `docs/frameworks.md`, `docs/frameworks_CN.md`.
+- New `integrations/livekit-plugins-sophon` (PyPI `livekit-plugins-sophon` 0.1.0): `sophon.RealtimeModel` and `sophon.LiveModel`.
+- `live/bench/frameworks/`: the latency and function-call scripts behind the guide.
+- `live/examples/livekit_agent.py` uses the plugin; examples tested with livekit-agents 1.9.0 and pipecat-ai 1.17.0.
+
 ## Unreleased
 
 - **Fine-tuning the 4B builds** ([#25](https://github.com/adventists-ai/sophon-realtime/issues/25)). The 4B tag LoRA is now published in Sophon-Realtime-4B-Tag under `adapters/tag` (Hugging Face and ModelScope). New `finetune/sophon_swift/merge.py` merges a fine-tuned LoRA into the 4B base on CPU, since the 4B servers do not attach a LoRA at run time. See section 7 of the [fine-tuning guide](finetune/README.md).

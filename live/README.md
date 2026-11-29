@@ -39,10 +39,10 @@ The same gateway also serves an **OpenAI Realtime** compatible endpoint at `ws:/
 
 | Framework | What to change | Example | Tested |
 |---|---|---|---|
-| LiveKit Agents | `openai.realtime.RealtimeModel(base_url="http://HOST:8780/v1", ...)` | [examples/livekit_agent.py](examples/livekit_agent.py) | livekit-agents 1.8.11 |
-| Pipecat | `OpenAIRealtimeLLMService(base_url="ws://HOST:8780/v1/realtime", ...)` | [examples/pipecat_bot.py](examples/pipecat_bot.py) | pipecat-ai 1.15.0 |
+| LiveKit Agents | `sophon.RealtimeModel(base_url="http://HOST:8780/v1")` ([livekit-plugins-sophon](../integrations/livekit-plugins-sophon/README.md)), or `openai.realtime.RealtimeModel(base_url=...)` | [examples/livekit_agent.py](examples/livekit_agent.py) | livekit-agents 1.9.0 |
+| Pipecat | `OpenAIRealtimeLLMService(base_url="ws://HOST:8780/v1/realtime", ...)` | [examples/pipecat_bot.py](examples/pipecat_bot.py) | pipecat-ai 1.17.0 |
 
-Both frameworks add no noticeable latency: Pipecat measured the same as a direct WebSocket client, LiveKit within about 0.1 s.
+The GPT-Live clients of both frameworks work too (`sophon.LiveModel` / `openai.realtime.GPTLiveModel(base_url=..., delegation="client")` in LiveKit, `OpenAILiveLLMService(base_url="ws://HOST:8780/v1/live/sessions")` in Pipecat). Both frameworks add little latency (LiveKit about 0.05 s, Pipecat about nothing). Full guide and measurements: [docs/frameworks.md](../docs/frameworks.md).
 
 Set `SOPHON_LIVE_REALTIME_KEYS_FILE` (one key per line) to require a bearer key on `/v1/realtime`.
 
