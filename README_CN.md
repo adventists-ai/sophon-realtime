@@ -24,6 +24,7 @@
   <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-32B-Flash"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Flash-Hugging%20Face-yellow" alt="Flash Hugging Face"></a>
   <a href="https://www.modelscope.cn/studios/AdventistsAI/Sophon-Realtime"><img src="https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C-%E9%AD%94%E6%90%AD%E5%88%9B%E7%A9%BA%E9%97%B4-22D3A6" alt="在线体验"></a>
   <a href="https://huggingface.co/spaces/adventists-ai/Sophon-Realtime"><img src="https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C-Hugging%20Face-22D3A6" alt="在线体验 Hugging Face"></a>
+  <a href="tel:+16505474466"><img src="https://img.shields.io/badge/%F0%9F%93%9E%20%E6%89%93%E7%94%B5%E8%AF%9D-%2B1%20650--547--4466-22D3A6" alt="打电话：+1 650-547-4466"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0"></a>
 </p>
 
@@ -70,6 +71,7 @@ https://github.com/user-attachments/assets/4d6c74f5-3bbf-4dc2-8b11-f90ff85de4a2
 
 ## 最新进展
 
+- **2026-11-30 · 打电话体验**：拨打 **+1 650-547-4466**（美国号码）直接和智子通话，中英文都行、可以随时切换；每通随机一个角色，可以像跟人说话一样随时打断。
 - **2026-11-30 · LiveKit、Pipecat 两种协议都支持**：把你自己的 Sophon-Realtime 服务器接成 LiveKit 或 Pipecat 智能体的语音，可以走 OpenAI Realtime 协议（函数调用），也可以走 GPT-Live 协议（客户端委派）；新增 `livekit-plugins-sophon`，框架只多约 0.05 秒。[教程和实测](docs/frameworks_CN.md)
 - **2026-11-29 · 4B 可以微调了**：用 ms-swift 单卡（约 12 GB）把 Sophon-Realtime-4B 调成你的人设或业务，CPU 上合并，用原来的版本直接部署；4B 写标签 LoRA 已公开。[微调指南](finetune/README_CN.md#7-4b-版sophon-realtime-4b-tag---flash---e2e)
 - **2026-11-24 · Hugging Face 在线体验上线**：浏览器里直接和智子对话，不用显卡、不用注册；可以随时打断、逗她笑、打开摄像头。[Hugging Face Space](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime)
@@ -77,10 +79,10 @@ https://github.com/user-attachments/assets/4d6c74f5-3bbf-4dc2-8b11-f90ff85de4a2
 - **2026-11-18 · v1.5：4B 版上更小的机器**——[Tag-4B-W4](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-4B-Tag-W4) 一张 24 GB 显卡就能跑（4 位大脑，占用约 21 GB；语音和声音标签不变），[Mac 4B 版](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-4B-Flash-MLX) 16 GB 内存的 Apple 芯片 Mac 就能跑（MLX；你说完 0.3–0.5 秒开口）。[详情](#更小的机器15-新增)
 - **2026-11-16 · v1.4：Sophon-Realtime 4B 版**——Tag、Flash、E2E 换上 4B 大脑，一张消费级显卡就能跑（Flash 24 GB；Tag、E2E 32 GB）。全双工接话和声音标签保留（Full-Duplex-Bench v1.0 官方计分：Tag 98.2、E2E 98.6、Flash 96.3）；知识比 32B 少很多（VoiceBench 62.4）。[详情](#4b-版14-新增) · [Tag](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-4B-Tag) · [Flash](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-4B-Flash) · [E2E](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-4B-E2E)
 - **2026-11-14 · 没有显卡也能用**：在线 API 开放试用，兼容 OpenAI Realtime，三个版本都能调用；注册就送 3 小时免费对话。[控制台](https://api.adventists.cn/console/) · [接口文档](https://api.adventists.cn/console/docs)
-- **2026-11-13 · Mac 版上线**：Flash-4bit 可以在 Apple 芯片的 Mac 上本地运行（MLX，推荐 36 GB 及以上内存），全双工，支持话轮判断、打断和回音消除；你说完约 1 秒开口。[mac/](mac/README_CN.md) · [权重](https://modelscope.cn/models/AdventistsAI/Sophon-Realtime-32B-Flash-4bit-MLX)
 
 <details><summary>更早的进展</summary>
 
+- **2026-11-13 · Mac 版上线**：Flash-4bit 可以在 Apple 芯片的 Mac 上本地运行（MLX，推荐 36 GB 及以上内存），全双工，支持话轮判断、打断和回音消除；你说完约 1 秒开口。[mac/](mac/README_CN.md) · [权重](https://modelscope.cn/models/AdventistsAI/Sophon-Realtime-32B-Flash-4bit-MLX)
 - **2026-11-13 · v1.2：长回复完整说完**，Tag、Flash、E2E 三个版本都不再限制语音时长；同时发布 **Flash-4bit**，一张 32 GB 显卡就能跑。[发布说明](https://github.com/adventists-ai/sophon-realtime/releases/tag/v1.2.0) · [Flash-4bit](flash/README_CN.md#flash-4bit一张-32-gb-显卡)
 - **2026-11-11 · v1.1：零样本声音克隆**，Tag 版和 Flash 版均已支持。几秒钟的录音，就能用这个声音和你实时对话。[看演示视频](#零样本声音克隆v11-新增)
 - **2026-11-11 · E2E 成为正式版本，单卡即可运行**，单路首包约 0.25 秒；也能像 Tag、Flash 一样用 vLLM-Omni 部署。[详情](#e2e)
