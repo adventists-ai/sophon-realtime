@@ -1,6 +1,6 @@
 # Sophon-Realtime-4B vs Haru-4B, PersonaPlex-7B and Moshi: same questions, same pipeline, same judge
 
-Everything behind the comparison in our [blog post](https://huggingface.co/blog/adventists-ai/sophon-realtime-4b-compare): protocol, model settings, scripts, and every model's answer to every question with its score. Rerun it, or check any single item.
+Everything behind the comparison in our [write-up](https://www.adventists.ai/research/sophon-4b-compare/) ([中文](https://adventists.cn/research/sophon-4b-compare/)): protocol, model settings, scripts, and every model's answer to every question with its score. Rerun it, or check any single item.
 
 ![Results](assets/compare_4b_en.png)
 
