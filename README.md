@@ -72,24 +72,24 @@ https://github.com/user-attachments/assets/1d9442ef-84b0-45a3-acd4-2d05a9562397
 
 ## News
 
-- **2026-12-01 · Same exam, four open full-duplex models:** Sophon-Realtime-4B vs Haru-4B, PersonaPlex-7B and Moshi, with the same spoken questions, pipeline and judge (official weights and settings for each). The 4B leads every test: VoiceBench AlpacaEval 4.30 (next best 3.20), SD-QA 42.1% (30.0%), Big Bench Audio 45.4% (27.8%), turn-taking 96.3 (68.7). Protocol, scripts and every answer: [bench/compare_4b](bench/compare_4b/README.md)
-- **2026-11-30 · Call it:** talk to Sophon-Realtime on the phone at **+1 650-547-4466** (US number): English or Chinese, switch any time; each call gets a random character, and you can interrupt it like a person.
-- **2026-11-30 · LiveKit and Pipecat, both protocols:** use your own Sophon-Realtime server as the voice of a LiveKit or Pipecat agent, through the OpenAI Realtime protocol (function calling) or the GPT-Live protocol (client delegation); new `livekit-plugins-sophon`, and the frameworks add about 0.05 s. [Guide and measurements](docs/frameworks.md)
-- **2026-11-29 · Fine-tune the 4B:** adapt Sophon-Realtime-4B to your persona or domain with ms-swift on one GPU (~12 GB), merge on CPU and serve it with the same builds; the 4B tag LoRA is now published. [Guide](finetune/README.md#7-4b-builds-sophon-realtime-4b-tag---flash---e2e)
-- **2026-11-24 · Try it on Hugging Face:** talk to Sophon-Realtime in your browser, no GPU and no sign-up: interrupt it, laugh with it, turn on your camera. [Hugging Face Space](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime)
-- **2026-11-19 · SillyTavern plugin:** call your character in real time from SillyTavern, with interruptions, a cloned voice per character and the call written back into the chat; your own GPU (4B on one 24 GB card) or the API. [sophon-sillytavern](https://github.com/adventists-ai/sophon-sillytavern) · [demo](https://x.com/BKJinAI/status/2123275865257807933)
-- **2026-11-18 · v1.5: 4B on smaller machines** — [Tag-4B-W4](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-Tag-W4) runs on one 24 GB GPU (4-bit brain, about 21 GB; speech and sound tags unchanged), and [Mac 4B](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-Flash-MLX) on Apple silicon Macs with 16 GB (MLX; it starts speaking 0.3–0.5 s after you stop). [Details](#smaller-machines)
-- **2026-11-16 · v1.4: Sophon-Realtime 4B** — Tag, Flash and E2E with a 4B brain, on one consumer GPU (Flash 24 GB; Tag and E2E 32 GB). Full-duplex turn-taking and sound tags carry over (Full-Duplex-Bench v1.0, official scoring: Tag 98.2, E2E 98.6, Flash 96.3); much less knowledge than 32B (VoiceBench 62.4). [Details](#4b-builds) · [Tag](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-Tag) · [Flash](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-Flash) · [E2E](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-E2E)
+- **2026-12-01 · Same exam, four open models:** the 4B leads Haru-4B, PersonaPlex-7B and Moshi on every test. [Results](bench/compare_4b/README.md)
+- **2026-11-30 · Call it:** +1 650-547-4466, in English or Chinese.
+- **2026-11-30 · LiveKit and Pipecat:** use Sophon as your agent's voice, about 0.05 s added. [Guide](docs/frameworks.md)
 
 <details><summary>Older news</summary>
 
-- **2026-11-14 · Try it without a GPU:** hosted API, OpenAI Realtime-compatible, with all three builds; sign up and get 3 hours of free voice chat. [Console](https://api.adventists.ai/console/) · [API docs](https://api.adventists.ai/console/docs)
-- **2026-11-13 · Sophon-Realtime on Mac:** Flash-4bit runs locally on Apple silicon (MLX, 36 GB+ recommended), full duplex with turn-taking, barge-in and echo cancellation; it starts speaking about 1 s after you stop. [mac/](mac/README.md) · [weights](https://huggingface.co/adventists-ai/Sophon-Realtime-32B-Flash-4bit-MLX)
-- **2026-11-13 · v1.2: long replies are spoken to the end** in Tag, Flash and E2E, however long they are; plus **Flash-4bit** for one 32 GB GPU. [Release notes](https://github.com/adventists-ai/sophon-realtime/releases/tag/v1.2.0) · [Flash-4bit](flash/README.md#flash-4bit-one-32-gb-gpu)
-- **2026-11-11 · v1.1: zero-shot voice cloning** in Tag and Flash: a few seconds of audio and it talks to you in that voice, in real time. [Watch the demo](#zero-shot-voice-cloning)
-- **2026-11-11 · E2E becomes a full build on one GPU**, with first audio in about 0.25 s; it can also be served by vLLM-Omni like Tag and Flash. [Details](#e2e)
-- **2026-11-09 · Try it online** on [ModelScope Studio](https://www.modelscope.ai/studios/AdventistsAI/Sophon-Realtime), and **Live mode** (OpenAI GPT-Live compatible: hands lookups to your own backend while it keeps talking) is open source. [Live mode](live/README.md)
-- **2026-11-08 · v1.0:** first open-source release of the Tag, Flash and E2E builds.
+- **2026-11-29 · Fine-tune the 4B** on one GPU (~12 GB). [Guide](finetune/README.md#7-4b-builds-sophon-realtime-4b-tag---flash---e2e)
+- **2026-11-24 · Try it in your browser**, no GPU, no sign-up. [Hugging Face Space](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime)
+- **2026-11-19 · SillyTavern plugin:** call your character in real time. [sophon-sillytavern](https://github.com/adventists-ai/sophon-sillytavern)
+- **2026-11-18 · v1.5:** the 4B on a 24 GB GPU (4-bit) or a 16 GB Mac. [Details](#smaller-machines)
+- **2026-11-16 · v1.4: Sophon-Realtime 4B**, Tag, Flash and E2E on one consumer GPU. [Details](#4b-builds)
+- **2026-11-14 · Hosted API**, OpenAI Realtime compatible, 3 free hours. [Console](https://api.adventists.ai/console/)
+- **2026-11-13 · Mac:** runs locally on Apple silicon with MLX. [mac/](mac/README.md)
+- **2026-11-13 · v1.2:** long replies spoken to the end; Flash-4bit for one 32 GB GPU. [Release notes](https://github.com/adventists-ai/sophon-realtime/releases/tag/v1.2.0)
+- **2026-11-11 · v1.1: zero-shot voice cloning** from a few seconds of audio. [Demo](#zero-shot-voice-cloning)
+- **2026-11-11 · E2E** becomes a full build on one GPU, first audio in about 0.25 s. [Details](#e2e)
+- **2026-11-09 · Online demo and Live mode** (OpenAI GPT-Live compatible). [Live mode](#live-mode-openai-gpt-live-compatible)
+- **2026-11-08 · v1.0:** first open-source release of Tag, Flash and E2E.
 
 </details>
 
