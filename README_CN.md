@@ -213,7 +213,36 @@ cd sophon-realtime/live && BUILD=tag PORT=8000 LIVE_PORT=8780 bash start_live.sh
 
 ## Live 模式（兼容 OpenAI GPT-Live）
 
-[`live/`](live/README_CN.md) 是一个网关：对外是 OpenAI GPT-Live 协议，后面接 Tag 或 Flash 引擎；GPT-Live 客户端只要换地址和 key 就能用。智子负责听和说，需要查询、办事时通过委派交给你的后端，再把结果说出来；也可以让一个更大的模型做后台。
+**是什么。** Live 模式让智子当智能体的「嘴和耳朵」，真正干活的是你自己的系统。[`live/`](live/README_CN.md) 是一个小网关：对外说 OpenAI GPT-Live 协议，后面接 32B 的 Tag 或 Flash 引擎。按 GPT-Live 写的应用，只要换地址和 key 就能切到智子。同一个网关还提供 OpenAI Realtime 接口，给 LiveKit、Pipecat 智能体用。
+
+**怎么工作。**
+
+1. 智子照常听、判断什么时候轮到自己、接话。
+2. 遇到要查询或办事的请求（时间、天气、新闻、记忆、设备控制），它先说一句「我帮你查一下」，用 `session.delegation.created` 事件把任务交给**你的**后端。
+3. 后端处理期间，它继续陪用户聊，用户照样可以说话、打断。
+4. 后端用 `session.commentary.append` 回结果，智子用自己的话说出来；`session.thinking.append` 可以补充背景信息，不会被念出来。
+
+```
+你的应用（GPT-Live 客户端）──语音──▶ Live 网关 ──▶ 智子引擎（Tag / Flash）
+                           ◀──声音──┘      │
+你的后端 ◀── delegation.created ───────────┘
+         ──── commentary.append ──▶ 智子把结果说出来
+```
+
+也可以设 `SOPHON_LIVE_BACKEND` 指向一个 OpenAI 兼容的模型，由网关自己处理委派：智子负责通话，后台的大模型负责推理和调工具。后台用 DeepSeek V4 Pro 时，Big Bench Audio 从 81.2 升到约 83。
+
+**怎么试。** 先照常启动 32B 引擎，再在旁边启动网关（同一个 Python 环境，不用另外安装）：
+
+```bash
+cd sophon-realtime/tag && GPU=0 PORT=8000 bash start.sh                  # 或 flash/
+cd ../live && BUILD=tag PORT=8000 LIVE_PORT=8780 bash start_live.sh
+```
+
+- **浏览器：** 打开 `http://HOST:8780/`，对着麦克风问天气、问时间，就能看到委派卡片、演示后端的回答和协议事件日志。
+- **自动测试：** `python live_test.py --url ws://HOST:8780/v1/live/sessions` 会播放 14 条录好的问题（7 条应该委派、7 条不该委派），用模拟后端回答，打印每条是否委派和首包时间。单张 H100 上两个引擎 7 条查询都委派并答对；直接回答首包约 0.3–0.6 秒，委派时约 0.6–0.8 秒。
+- **接自己的客户端：** 连 `ws://HOST:8780/v1/live/sessions`（GPT-Live）或 `ws://HOST:8780/v1/realtime`（OpenAI Realtime，函数调用）。
+
+Live 模式要用 32B 版，4B 版暂不支持委派。协议覆盖范围、key、`say` 扩展、框架示例和已知局限见 [live/README_CN.md](live/README_CN.md)。
 
 ## 零样本声音克隆（v1.1 新增）
 

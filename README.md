@@ -214,7 +214,36 @@ cd sophon-realtime/live && BUILD=tag PORT=8000 LIVE_PORT=8780 bash start_live.sh
 
 ## Live mode (OpenAI GPT-Live compatible)
 
-[`live/`](live/README.md) is a gateway that speaks the OpenAI GPT-Live protocol in front of a Tag or Flash engine: GPT-Live clients switch by changing the URL and key. Sophon keeps the voice and hands lookups and actions to your backend through delegation, then speaks the result. Optionally, a larger model can run the back office.
+**What it is.** Live mode lets Sophon be the voice of an agent while your own system does the work. [`live/`](live/README.md) is a small gateway that speaks the OpenAI GPT-Live protocol in front of a 32B Tag or Flash engine, so an app written for GPT-Live switches to Sophon by changing only the URL and key. The same gateway also serves an OpenAI Realtime endpoint, for LiveKit and Pipecat agents.
+
+**How it works.**
+
+1. Sophon listens, decides when it is its turn and talks, as in a normal call.
+2. When a request needs a lookup or an action (time, weather, news, memory, device control), it says a short line such as "Let me check that" and sends a `session.delegation.created` event with the task to **your** backend.
+3. It keeps the conversation going while your backend works. The caller can still talk or interrupt.
+4. Your backend replies with `session.commentary.append`, and Sophon says the result in its own words. `session.thinking.append` adds background context that is not read out.
+
+```
+your app (GPT-Live client) ──audio──▶ live gateway ──▶ Sophon engine (Tag / Flash)
+                           ◀──voice──┘      │
+your backend ◀── delegation.created ────────┘
+             ──── commentary.append ──▶ Sophon speaks the result
+```
+
+Optionally, set `SOPHON_LIVE_BACKEND` to an OpenAI-compatible model and the gateway answers delegations itself: Sophon stays on the line and a larger model reasons and calls tools in the back office. With DeepSeek V4 Pro as the back office, Big Bench Audio rises from 81.2 to about 83.
+
+**Try it.** Start a 32B engine as usual, then the gateway next to it (same Python environment, no extra install):
+
+```bash
+cd sophon-realtime/tag && GPU=0 PORT=8000 bash start.sh                  # or flash/
+cd ../live && BUILD=tag PORT=8000 LIVE_PORT=8780 bash start_live.sh
+```
+
+- **In the browser:** open `http://HOST:8780/`. Talk into the microphone, ask for the weather or the time, and watch the delegation cards, the demo backend's answers and the protocol log.
+- **Automated check:** `python live_test.py --url ws://HOST:8780/v1/live/sessions` plays 14 recorded questions (7 that should be delegated, 7 that should not) against a mock backend and prints what was delegated and the time to first audio. On one H100 both engines delegated and answered all 7 lookups; first audio is about 0.3–0.6 s for direct answers and 0.6–0.8 s when delegating.
+- **Your own client:** connect to `ws://HOST:8780/v1/live/sessions` (GPT-Live) or `ws://HOST:8780/v1/realtime` (OpenAI Realtime, function calling).
+
+Live mode needs a 32B build: the 4B builds do not delegate yet. Protocol coverage, keys, the `say` extension, framework examples and limits: [live/README.md](live/README.md).
 
 ## Zero-shot voice cloning (new in v1.1)
 
