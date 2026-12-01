@@ -4,6 +4,8 @@ Everything behind the comparison in our [write-up](https://www.adventists.ai/res
 
 ![Results](assets/compare_4b_en.png)
 
+▶ **[Watch: the same spoken question to all four models (75 s video)](https://huggingface.co/datasets/adventists-ai/sophon-realtime-4b-compare/resolve/main/assets/compare_4b_video.mp4)** · [full write-up](https://www.adventists.ai/research/sophon-4b-compare/)
+
 ## Results (English, spoken questions in, spoken answers out)
 
 | | **Sophon-Realtime-4B** | Haru-4B | PersonaPlex-7B | Moshi-7B |
