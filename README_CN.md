@@ -94,49 +94,14 @@ https://github.com/user-attachments/assets/4d6c74f5-3bbf-4dc2-8b11-f90ff85de4a2
 
 每个版本（包括修复版）的详细改动：[更新记录](CHANGELOG.md) · [GitHub Releases](https://github.com/adventists-ai/sophon-realtime/releases)
 
-## 三个版本，同一个大脑
+## 能做什么
 
-三个版本的大脑完全相同：同一个 32B 模型负责听你说话、判断你说完没有、写出回复。区别只在于**回复怎么变成声音**。
-
-| | **Tag**（推荐） | **Flash** | **E2E** |
-|---|---|---|---|
-| 怎么出声 | 大脑写出带声音标签的回复（`[laughter]`、`[sigh]`、`<strong>…</strong>` 等），由一个擅长表演的语音模型演出来 | 同样是带标签的回复，交给更轻、更快的语音模型来说（每 80 ms 一帧，一次前向） | 不经过语音 token：一个小巧的说话头（约 3.5 亿参数）边读带标签的回复，边直接生成连续的声音向量，再由解码器还原成声音 |
-| 适合 | 表现力优先：陪伴、角色、演示 | 速度和并发优先：客服、车机、一张卡服务很多人 | 既要表现力、又要最快的首包；自研引擎，方便改动 |
-| 非语言声音（NVV-SuperBench，英 / 中） | **0.80 / 0.86** | 0.63 / 0.77 | 0.75 / 0.85 |
-| 单路首包 | 约 0.45 s | **0.22 s** | **约 0.25 s** |
-| 每张 80 GB 卡建议并发 | 16 路 | **40 路** | 16 路 |
-| 零样本音色克隆 | **支持**，3–10 秒参考音（[用法](tag/README_CN.md#零样本音色克隆)） | **支持**，3–10 秒参考音（[用法](flash/README_CN.md#零样本音色克隆)） | **支持**，5–12 秒参考音（[用法](e2e/README_CN.md#零样本音色克隆130-新增)） |
-| 显卡 | **1** × 80 GB | **1** × 80 GB | **1** × 80 GB |
-| 部署 | vLLM-Omni，一条命令 | vLLM-Omni，一条命令 | 自研引擎或 vLLM-Omni，一条命令 |
-| 权重 | [魔搭](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-32B-Tag) · [HF](https://huggingface.co/adventists-ai/Sophon-Realtime-v1) | [魔搭](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-32B-Flash) · [HF](https://huggingface.co/adventists-ai/Sophon-Realtime-32B-Flash) | [魔搭](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-32B-E2E) · [HF](https://huggingface.co/adventists-ai/Sophon-Realtime-32B-E2E) |
-| 代码 | [`tag/`](tag/README_CN.md) | [`flash/`](flash/README_CN.md) | 自研引擎：[`docs/deploy_CN.md`](docs/deploy_CN.md) · vLLM-Omni：[`e2e/`](e2e/README_CN.md) |
-
-**怎么选？** 想让声音"会演"，先用 **Tag**；最看重单卡能接多少人，用 **Flash**；想要最快的首包、同时保留会笑会叹气的表现力，用 **E2E**。Tag 和 Flash 接口相同，之后可以随时切换；E2E 用自研引擎，1.1.4 起也可以用 vLLM-Omni 部署（接口与 Tag、Flash 相同）。
-
-### 4B 版
-
-同样三个版本，换上 4B 大脑（[DuplexJev-4B-Para](https://www.modelscope.cn/models/AdventistsAI/DuplexJev-4B-Para) 加写标签的适配器），一张消费级显卡就能跑。发声部分和音色与 32B 版相同；不收图片。
-
-| | **Tag-4B** | **Flash-4B** | **E2E-4B** |
-|---|---|---|---|
-| 显卡 | 一张 32 GB（占用约 27 GB） | 一张 24 GB（占用约 21 GB） | 一张 32 GB（占用约 31 GB） |
-| Full-Duplex-Bench v1.0（4 项平均；32B：97.3） | 98.2 | 96.3 | 98.6 |
-| 单路首包（RTX PRO 6000） | 0.40 秒 | 0.21 秒 | 0.31 秒 |
-| 安装 | `SIZE=4B bash install.sh` | `bash install.sh` + [权重](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-4B-Flash) | `SIZE=4B bash install.sh` |
-| 权重 | [魔搭](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-4B-Tag) · [HF](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-Tag) | [魔搭](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-4B-Flash) · [HF](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-Flash) | [魔搭](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-4B-E2E) · [HF](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-E2E) |
-
-4B 大脑保留了对话能力（接话、附和、被打断就停、声音标签比例和标准答案一样），但知识和推理弱很多：VoiceBench 62.4（32B：82.8），Big Bench Audio 44.3%（32B：81.8%）。适合本地演示、陪伴和角色对话、话轮研究；需要回答准确时用 32B 版或[在线 API](https://api.adventists.cn/console/)。**4B 版目前不支持工具调用**（该调工具时它不会调用，见 [#20](https://github.com/adventists-ai/sophon-realtime/issues/20)）；要用工具或 Live 模式的委派，请用 32B 版。`start.sh` 识别到 4B 模型会自动选它的配置。
-
-#### 更小的机器
-
-| | **Tag-4B-W4** | **Mac 4B 版**（Flash-4B 的 MLX 版） |
-|---|---|---|
-| 硬件 | 一张 24 GB 显卡（4090 / 3090 一档，占用约 21 GB） | 16 GB 及以上内存的 Apple 芯片 Mac（占用约 11 GB） |
-| 改了什么 | 大脑的语言模型用 4 位（GPTQ W4A16）；语音、声音标签和速度与 Tag-4B 相同 | 大脑的语言模型用 8 位；你说完 0.3–0.5 秒开口（M4 Max） |
-| 安装 | 在 `tag/` 里 `SIZE=4B-W4 bash install.sh` | `SIZE=4B bash mac/install.sh` |
-| 权重 | [魔搭](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-4B-Tag-W4) · [HF](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-Tag-W4) | [魔搭](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-4B-Flash-MLX) · [HF](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-Flash-MLX) |
-
-两者都是把显存 / 内存限制在目标机器的大小下测得的（H100 按 24 GB 预算；M4 Max 把 MLX 限制在 16 GB Mac 给 GPU 的量），还没在真实的 24 GB 显卡和 16 GB Mac 上测过，欢迎反馈。与全精度版的对比见模型卡。
+- **用你的语言聊**：中文、英文，以及意大利语、德语、西班牙语、法语、葡萄牙语和日语。[多语言](#多语言)
+- **接上你自己的后端**：你的系统去查资料、办事时，它继续陪用户聊，拿到结果再说出来；可直接替换 OpenAI GPT-Live。[Live 模式](#live-模式兼容-openai-gpt-live)
+- **换成任何声音**：几秒钟录音，不用训练。[声音克隆](#零样本声音克隆)
+- **放进你的智能体**：LiveKit、Pipecat、SillyTavern，或任何 OpenAI Realtime 客户端。[生态集成](#生态集成)
+- **调成你自己的**：一张显卡微调人设、语气和知识。[微调](#微调)
+- **不用安装就能试**：[浏览器里](https://www.modelscope.cn/studios/AdventistsAI/Sophon-Realtime)直接聊、打电话 +1 650-547-4466，或用[在线 API](https://api.adventists.cn/console/)。
 
 ## 多语言
 
@@ -151,71 +116,6 @@ https://github.com/user-attachments/assets/4d6c74f5-3bbf-4dc2-8b11-f90ff85de4a2
 | 韩语等 | 即将支持 |
 
 <sub>内部测试，2026 年 11 月：15 种语言各 20 道口语问题，另用 Omnilingua-AudioMC 测了 8 种语言的多轮对话（不含葡萄牙语）。2026 年 12 月日语复测：每个版本 90 道口语问题。日语是我们重点投入的语言，后续版本会持续加强。</sub>
-
-## 工作方式
-
-- **一直在听。** 每次你停顿，同一个模型用一个 token 判断：你说完了、还在说、只是附和，还是在想。
-- **提前起草，按时开口。** 你第一次停顿时它就开始起草，判定轮到自己时立刻说出来；如果你接着说，草稿在你听到之前就丢掉。
-- **不只写说什么，还写怎么说。** 大脑会标出哪里该笑、叹气、换气、咳嗽、加重语气；Tag 和 Flash 把这些标记演出来，不会念出来。
-- **可以随时打断。** 你一插话它就停下，对话历史里只保留你真正听到的那部分。
-
-## 快速上手
-
-**没有显卡？** 直接用在线 API：在 [api.adventists.cn/console](https://api.adventists.cn/console/)（海外用 [api.adventists.ai/console](https://api.adventists.ai/console/)）注册，送 3 小时免费对话（按 Flash 计）。接口兼容 OpenAI Realtime 协议，地址 `wss://api.adventists.cn/sophon/v1/realtime`（HTTP：`https://api.adventists.cn/sophon/v1`），`model` 填 `sophon-realtime-tag`、`sophon-realtime-flash` 或 `sophon-realtime-e2e`。完整的 Python 示例见[接口文档](https://api.adventists.cn/console/docs)。
-
-**最快**（Tag 版，一张 80 GB 显卡）：
-
-```bash
-pip install "sophon-realtime[trt]"   # Python 3.12、Linux、CUDA 13；会装好 vLLM-Omni、Tag 插件和 TensorRT
-sophon-realtime serve           # 首次运行自动下载 Sophon-Realtime-32B-Tag（约 42 GB），然后在 8000 端口提供服务
-```
-
-> **一定要带 `[trt]`。** 没有 TensorRT 时说话段走纯 PyTorch，高并发下慢约 3 倍（16 路：首包约 2.4 秒，而不是约 0.75 秒，还会卡顿 1–1.5 秒）。
-> 现在 `sophon-realtime serve` 启动时如果没装 TensorRT 会给出警告。
-
-也可以用一键脚本，会建一个独立的虚拟环境：
-
-**Tag**（一张 80 GB 显卡）：
-
-```bash
-git clone https://github.com/adventists-ai/sophon-realtime && cd sophon-realtime/tag
-bash install.sh                 # 建环境、装 vLLM-Omni 和插件、下载权重（约 45 GB）
-GPU=0 PORT=8000 bash start.sh
-python client_example.py --wav my_question.wav --lang zh
-```
-
-**4B 版，一张 24 GB 显卡**（Flash-4B，占用约 21 GB）：
-
-```bash
-cd sophon-realtime/flash
-bash install.sh
-modelscope download --model AdventistsAI/Sophon-Realtime-4B-Flash --local_dir ./model
-GPU=0 PORT=8000 bash start.sh   # 识别到 4B 模型会自动选它的配置
-python client_example.py --wav my_question.wav --lang zh --voice chelsie
-```
-
-**Flash**（一张 80 GB 显卡）：
-
-```bash
-cd sophon-realtime/flash
-bash install.sh
-modelscope download --model AdventistsAI/Sophon-Realtime-32B-Flash --local_dir ./model
-GPU=0 PORT=8000 bash start.sh
-python client_example.py --wav my_question.wav --lang zh --voice chelsie
-```
-
-两者都提供 `ws://HOST:PORT/v1/realtime`（全双工，OpenAI Realtime 风格）和 `POST /v1/chat/completions`（语音进，文字 + 语音出）。详见 [tag/README_CN.md](tag/README_CN.md) · [flash/README_CN.md](flash/README_CN.md)。
-
-**Mac**（Apple 芯片，推荐 36 GB 及以上统一内存；用 MLX 本地运行；16 GB 的 Mac 用 4B 版：`SIZE=4B bash mac/install.sh`）：
-
-```bash
-cd sophon-realtime && bash mac/install.sh   # 安装环境并下载 Sophon-Realtime-32B-Flash-4bit-MLX（约 24 GB，国内自动走魔搭）
-~/sophon-mac/sophon                         # 对着麦克风说话
-```
-
-详见 [mac/README_CN.md](mac/README_CN.md)。
-
-**Live 模式**（兼容 GPT-Live，把查询委派给你的后端）：见下方 [Live 模式](#live-模式兼容-openai-gpt-live)。
 
 ## Live 模式（兼容 OpenAI GPT-Live）
 
@@ -274,7 +174,126 @@ https://github.com/user-attachments/assets/7f0627b0-fae4-4633-b412-88cb24942ab8
 
 </details>
 
-## E2E
+## 生态集成
+
+- **[LiveKit Agents 和 Pipecat](docs/frameworks_CN.md)**：把 Sophon-Realtime 作为智能体的实时模型，Realtime 模式（`livekit-plugins-sophon`，或 Pipecat 的 OpenAI Realtime 服务）和 Live 模式（GPT-Live 客户端委派）都可以。实测框架只多约 0.05 秒。
+- **[酒馆 SillyTavern](https://github.com/adventists-ai/sophon-sillytavern)**：和角色全双工语音通话。在酒馆 → 扩展 → 安装扩展里安装，连接自己的 Sophon-Realtime 服务器或 API。
+
+## 微调
+
+可以用 [ms-swift](https://github.com/modelscope/ms-swift) 以 LoRA 方式调整大脑（人设、语气、领域知识、工具调用）：32B 用一张 80 GB 显卡，4B 用一张 24 GB 显卡（训练约占 12 GB，CPU 上合并）；声音、声音标签和接话能力都会保留。详见 [finetune/](finetune/README_CN.md)。
+
+## 快速上手
+
+**没有显卡？** 直接用在线 API：在 [api.adventists.cn/console](https://api.adventists.cn/console/)（海外用 [api.adventists.ai/console](https://api.adventists.ai/console/)）注册，送 3 小时免费对话（按 Flash 计）。接口兼容 OpenAI Realtime 协议，地址 `wss://api.adventists.cn/sophon/v1/realtime`（HTTP：`https://api.adventists.cn/sophon/v1`），`model` 填 `sophon-realtime-tag`、`sophon-realtime-flash` 或 `sophon-realtime-e2e`。完整的 Python 示例见[接口文档](https://api.adventists.cn/console/docs)。
+
+**最快**（Tag 版，一张 80 GB 显卡）：
+
+```bash
+pip install "sophon-realtime[trt]"   # Python 3.12、Linux、CUDA 13；会装好 vLLM-Omni、Tag 插件和 TensorRT
+sophon-realtime serve           # 首次运行自动下载 Sophon-Realtime-32B-Tag（约 42 GB），然后在 8000 端口提供服务
+```
+
+> **一定要带 `[trt]`。** 没有 TensorRT 时说话段走纯 PyTorch，高并发下慢约 3 倍（16 路：首包约 2.4 秒，而不是约 0.75 秒，还会卡顿 1–1.5 秒）。
+> 现在 `sophon-realtime serve` 启动时如果没装 TensorRT 会给出警告。
+
+**4B 版，一张 24 GB 显卡**（Flash-4B，占用约 21 GB）：
+
+```bash
+git clone https://github.com/adventists-ai/sophon-realtime && cd sophon-realtime/flash
+bash install.sh
+modelscope download --model AdventistsAI/Sophon-Realtime-4B-Flash --local_dir ./model
+GPU=0 PORT=8000 bash start.sh   # 识别到 4B 模型会自动选它的配置
+python client_example.py --wav my_question.wav --lang zh --voice chelsie
+```
+
+**Mac**（Apple 芯片，推荐 36 GB 及以上统一内存；用 MLX 本地运行；16 GB 的 Mac 用 4B 版：`SIZE=4B bash mac/install.sh`）：
+
+```bash
+cd sophon-realtime && bash mac/install.sh   # 安装环境并下载 Sophon-Realtime-32B-Flash-4bit-MLX（约 24 GB，国内自动走魔搭）
+~/sophon-mac/sophon                         # 对着麦克风说话
+```
+
+详见 [mac/README_CN.md](mac/README_CN.md)。
+
+<details>
+<summary>一键脚本（Tag、Flash；独立虚拟环境）</summary>
+
+**Tag**（一张 80 GB 显卡）：
+
+```bash
+git clone https://github.com/adventists-ai/sophon-realtime && cd sophon-realtime/tag
+bash install.sh                 # 建环境、装 vLLM-Omni 和插件、下载权重（约 45 GB）
+GPU=0 PORT=8000 bash start.sh
+python client_example.py --wav my_question.wav --lang zh
+```
+
+**Flash**（一张 80 GB 显卡）：
+
+```bash
+cd sophon-realtime/flash
+bash install.sh
+modelscope download --model AdventistsAI/Sophon-Realtime-32B-Flash --local_dir ./model
+GPU=0 PORT=8000 bash start.sh
+python client_example.py --wav my_question.wav --lang zh --voice chelsie
+```
+
+两者都提供 `ws://HOST:PORT/v1/realtime`（全双工，OpenAI Realtime 风格）和 `POST /v1/chat/completions`（语音进，文字 + 语音出）。详见 [tag/README_CN.md](tag/README_CN.md) · [flash/README_CN.md](flash/README_CN.md)。
+
+</details>
+
+## 版本
+
+同一个大脑，三种把回复变成声音的方式：**Tag**（声音最有表现力）、**Flash**（最快，单卡最多 40 路）、**E2E**（又快又有表现力，自研引擎）。每种都有 32B 大脑（一张 80 GB 显卡）和 4B 大脑（一张 24–32 GB 显卡，或 16 GB 的 Mac）。拿不准就这样选：大显卡用 Tag，消费级显卡用 Flash-4B。
+
+<details>
+<summary>版本对比：Tag、Flash、E2E、4B 和更小的机器</summary>
+
+### 三个版本，同一个大脑
+
+三个版本的大脑完全相同：同一个 32B 模型负责听你说话、判断你说完没有、写出回复。区别只在于**回复怎么变成声音**。
+
+| | **Tag**（推荐） | **Flash** | **E2E** |
+|---|---|---|---|
+| 怎么出声 | 大脑写出带声音标签的回复（`[laughter]`、`[sigh]`、`<strong>…</strong>` 等），由一个擅长表演的语音模型演出来 | 同样是带标签的回复，交给更轻、更快的语音模型来说（每 80 ms 一帧，一次前向） | 不经过语音 token：一个小巧的说话头（约 3.5 亿参数）边读带标签的回复，边直接生成连续的声音向量，再由解码器还原成声音 |
+| 适合 | 表现力优先：陪伴、角色、演示 | 速度和并发优先：客服、车机、一张卡服务很多人 | 既要表现力、又要最快的首包；自研引擎，方便改动 |
+| 非语言声音（NVV-SuperBench，英 / 中） | **0.80 / 0.86** | 0.63 / 0.77 | 0.75 / 0.85 |
+| 单路首包 | 约 0.45 s | **0.22 s** | **约 0.25 s** |
+| 每张 80 GB 卡建议并发 | 16 路 | **40 路** | 16 路 |
+| 零样本音色克隆 | **支持**，3–10 秒参考音（[用法](tag/README_CN.md#零样本音色克隆)） | **支持**，3–10 秒参考音（[用法](flash/README_CN.md#零样本音色克隆)） | **支持**，5–12 秒参考音（[用法](e2e/README_CN.md#零样本音色克隆130-新增)） |
+| 显卡 | **1** × 80 GB | **1** × 80 GB | **1** × 80 GB |
+| 部署 | vLLM-Omni，一条命令 | vLLM-Omni，一条命令 | 自研引擎或 vLLM-Omni，一条命令 |
+| 权重 | [魔搭](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-32B-Tag) · [HF](https://huggingface.co/adventists-ai/Sophon-Realtime-v1) | [魔搭](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-32B-Flash) · [HF](https://huggingface.co/adventists-ai/Sophon-Realtime-32B-Flash) | [魔搭](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-32B-E2E) · [HF](https://huggingface.co/adventists-ai/Sophon-Realtime-32B-E2E) |
+| 代码 | [`tag/`](tag/README_CN.md) | [`flash/`](flash/README_CN.md) | 自研引擎：[`docs/deploy_CN.md`](docs/deploy_CN.md) · vLLM-Omni：[`e2e/`](e2e/README_CN.md) |
+
+**怎么选？** 想让声音"会演"，先用 **Tag**；最看重单卡能接多少人，用 **Flash**；想要最快的首包、同时保留会笑会叹气的表现力，用 **E2E**。Tag 和 Flash 接口相同，之后可以随时切换；E2E 用自研引擎，1.1.4 起也可以用 vLLM-Omni 部署（接口与 Tag、Flash 相同）。
+
+#### 4B 版
+
+同样三个版本，换上 4B 大脑（[DuplexJev-4B-Para](https://www.modelscope.cn/models/AdventistsAI/DuplexJev-4B-Para) 加写标签的适配器），一张消费级显卡就能跑。发声部分和音色与 32B 版相同；不收图片。
+
+| | **Tag-4B** | **Flash-4B** | **E2E-4B** |
+|---|---|---|---|
+| 显卡 | 一张 32 GB（占用约 27 GB） | 一张 24 GB（占用约 21 GB） | 一张 32 GB（占用约 31 GB） |
+| Full-Duplex-Bench v1.0（4 项平均；32B：97.3） | 98.2 | 96.3 | 98.6 |
+| 单路首包（RTX PRO 6000） | 0.40 秒 | 0.21 秒 | 0.31 秒 |
+| 安装 | `SIZE=4B bash install.sh` | `bash install.sh` + [权重](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-4B-Flash) | `SIZE=4B bash install.sh` |
+| 权重 | [魔搭](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-4B-Tag) · [HF](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-Tag) | [魔搭](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-4B-Flash) · [HF](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-Flash) | [魔搭](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-4B-E2E) · [HF](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-E2E) |
+
+4B 大脑保留了对话能力（接话、附和、被打断就停、声音标签比例和标准答案一样），但知识和推理弱很多：VoiceBench 62.4（32B：82.8），Big Bench Audio 44.3%（32B：81.8%）。适合本地演示、陪伴和角色对话、话轮研究；需要回答准确时用 32B 版或[在线 API](https://api.adventists.cn/console/)。**4B 版目前不支持工具调用**（该调工具时它不会调用，见 [#20](https://github.com/adventists-ai/sophon-realtime/issues/20)）；要用工具或 Live 模式的委派，请用 32B 版。`start.sh` 识别到 4B 模型会自动选它的配置。
+
+##### 更小的机器
+
+| | **Tag-4B-W4** | **Mac 4B 版**（Flash-4B 的 MLX 版） |
+|---|---|---|
+| 硬件 | 一张 24 GB 显卡（4090 / 3090 一档，占用约 21 GB） | 16 GB 及以上内存的 Apple 芯片 Mac（占用约 11 GB） |
+| 改了什么 | 大脑的语言模型用 4 位（GPTQ W4A16）；语音、声音标签和速度与 Tag-4B 相同 | 大脑的语言模型用 8 位；你说完 0.3–0.5 秒开口（M4 Max） |
+| 安装 | 在 `tag/` 里 `SIZE=4B-W4 bash install.sh` | `SIZE=4B bash mac/install.sh` |
+| 权重 | [魔搭](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-4B-Tag-W4) · [HF](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-Tag-W4) | [魔搭](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-4B-Flash-MLX) · [HF](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-Flash-MLX) |
+
+两者都是把显存 / 内存限制在目标机器的大小下测得的（H100 按 24 GB 预算；M4 Max 把 MLX 限制在 16 GB Mac 给 GPU 的量），还没在真实的 24 GB 显卡和 16 GB Mac 上测过，欢迎反馈。与全精度版的对比见模型卡。
+
+### E2E
 
 E2E 版中间不经过语音 token。一个小巧的说话头（约 3.5 亿参数）在大脑还在写回复的时候就开始读，边读边生成连续的声音向量（每秒约 6.5 帧），再由 2 步解码器和声码器还原成 24 kHz 音频。笑、咳嗽、叹气、呼吸和重读都由说话头自己在同一条流里发出来。整套系统跑在**一张 80 GB 显卡**上，使用我们的自研引擎：[docs/deploy_CN.md](docs/deploy_CN.md)。权重：[魔搭](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-32B-E2E) · [HF](https://huggingface.co/adventists-ai/Sophon-Realtime-32B-E2E)。
 
@@ -282,14 +301,14 @@ E2E 版中间不经过语音 token。一个小巧的说话头（约 3.5 亿参�
 
 E2E 版有两种部署方式，权重相同、声音相同：自研引擎（[docs/deploy_CN.md](docs/deploy_CN.md)，上面的数字），或者像 Tag、Flash 一样作为一个 vLLM-Omni 模型（[e2e/](e2e/README_CN.md)：提供 `/v1/realtime` 和 `/v1/chat/completions`；单路首包约 0.3 秒，16 路首包中位数 0.35 秒）。以上都是在 H100 上测的。E2E 的发声部分在 RTX PRO 6000 上慢约一倍（单卡约 4–8 路）；在这类显卡上需要更高并发时请用 Tag 或 Flash。
 
-## 微调
+</details>
 
-可以用 [ms-swift](https://github.com/modelscope/ms-swift) 以 LoRA 方式调整大脑（人设、语气、领域知识、工具调用）：32B 用一张 80 GB 显卡，4B 用一张 24 GB 显卡（训练约占 12 GB，CPU 上合并）；声音、声音标签和接话能力都会保留。详见 [finetune/](finetune/README_CN.md)。
+## 工作方式
 
-## 生态集成
-
-- **[LiveKit Agents 和 Pipecat](docs/frameworks_CN.md)**：把 Sophon-Realtime 作为智能体的实时模型，Realtime 模式（`livekit-plugins-sophon`，或 Pipecat 的 OpenAI Realtime 服务）和 Live 模式（GPT-Live 客户端委派）都可以。实测框架只多约 0.05 秒。
-- **[酒馆 SillyTavern](https://github.com/adventists-ai/sophon-sillytavern)**：和角色全双工语音通话。在酒馆 → 扩展 → 安装扩展里安装，连接自己的 Sophon-Realtime 服务器或 API。
+- **一直在听。** 每次你停顿，同一个模型用一个 token 判断：你说完了、还在说、只是附和，还是在想。
+- **提前起草，按时开口。** 你第一次停顿时它就开始起草，判定轮到自己时立刻说出来；如果你接着说，草稿在你听到之前就丢掉。
+- **不只写说什么，还写怎么说。** 大脑会标出哪里该笑、叹气、换气、咳嗽、加重语气；Tag 和 Flash 把这些标记演出来，不会念出来。
+- **可以随时打断。** 你一插话它就停下，对话历史里只保留你真正听到的那部分。
 
 ## 同一团队的其他项目
 
