@@ -47,7 +47,7 @@ https://github.com/user-attachments/assets/1d9442ef-84b0-45a3-acd4-2d05a9562397
 - **VoiceBench 82.8 and Big Bench Audio 81.8%: the strongest brain among open full-duplex models.** #1 among open full-duplex models on both; level with GPT-4o-mini-Audio on VoiceBench. All three builds share this brain.
 - **Paralinguistic understanding 48.6, #1 overall: it hears your tone.** Ahead of Gemini 3.8 Flash (46.9) and Qwen3-Omni (44.6) on LISTEN, StressTest and MSPB. It hears emotion, emphasis, sarcasm, laughter and sighs straight from your voice. Its ears are [DuplexJev](https://github.com/adventists-ai/duplexjev), our open speech-decision model.
 - **NVV-SuperBench 0.86 (Chinese) and 0.80 (English) with the Tag build: it speaks with tone.** The model decides from the conversation when to laugh, sigh, breathe or clear its throat, and the voice performs it instead of reading the tag aloud.
-- **Speaks your language: Chinese, English and five European languages, with more on the way.** Italian, German, Spanish, French and Portuguese work out of the box, Japanese and Russian run on Flash, and Korean is next. See [Languages](#languages).
+- **Speaks your language: Chinese, English and five European languages, with more on the way.** Italian, German, Spanish, French and Portuguese work out of the box, Japanese runs on Flash and 4B-E2E, Russian on Flash, and Korean is next. See [Languages](#languages).
 - **Full-Duplex-Bench v1.0 turn-taking 97.3 (32B) and 96.3–98.6 (4B builds): #1 among open models, level with closed GPT-Realtime (96.0).** It waits through your pauses, takes its turn on time and stops when you cut in (PersonaPlex 68.7, Haru-4B 64.7, Moshi 49.4). The 4B builds run on one consumer GPU or a Mac.
 - **Fast, and faster than at launch: first audio in about 0.22 s with Flash and 0.25 s with E2E.** It listens the whole time you talk and drafts its reply as you go. When you cut in, it stops and answers your new question. It stays fast under load: 40 users on one GPU still get first audio in about 0.33 s (Flash).
 - **Full-Duplex-Bench v3 tool calling: Pass@1 48%, ahead of Grok (43%), with a 100% response rate: it gets work done.** [Live mode](live/README.md) lets it work together with a larger backend model, and it is compatible with the OpenAI GPT-Live interface format. Every reply comes with an auditable transcript.
@@ -147,10 +147,11 @@ Talk to it in your own language. Sophon-Realtime listens and answers in the lang
 |---|---|
 | Chinese, English | Fully supported |
 | Italian, German, Spanish, French, Portuguese | Ready for conversation: clear speech, 80–92% of basic questions answered correctly, multi-turn quality close to English |
-| Japanese, Russian | Available on the Flash build |
+| Japanese | Everyday conversation on the Flash builds (32B and 4B) and on 4B-E2E |
+| Russian | Available on the Flash build |
 | Korean and more | Coming soon |
 
-<sub>Internal tests, November 2026: 15 languages × 20 spoken questions, plus multi-turn dialogues from Omnilingua-AudioMC in 8 languages (Portuguese not included). Japanese is a priority language for us, and upcoming releases will keep improving it.</sub>
+<sub>Internal tests, November 2026: 15 languages × 20 spoken questions, plus multi-turn dialogues from Omnilingua-AudioMC in 8 languages (Portuguese not included). Japanese re-tested in December 2026 with 90 spoken questions on each build. Japanese is a priority language for us, and upcoming releases will keep improving it.</sub>
 
 ## How it works
 
