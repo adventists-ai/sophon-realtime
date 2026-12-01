@@ -73,13 +73,13 @@ https://github.com/user-attachments/assets/1d9442ef-84b0-45a3-acd4-2d05a9562397
 ## News
 
 - **2026-12-01 · Same exam, four open models:** the 4B leads Haru-4B, PersonaPlex-7B and Moshi on every test. [Results](bench/compare_4b/README.md)
-- **2026-11-30 · Call it:** +1 650-547-4466, in English or Chinese.
+- **2026-11-30 · Call it:** +1 650-547-4466, just dial and talk.
 - **2026-11-30 · LiveKit and Pipecat:** use Sophon as your agent's voice, about 0.05 s added. [Guide](docs/frameworks.md)
+- **2026-11-29 · Fine-tune the 4B** on one GPU (~12 GB). [Guide](finetune/README.md#7-4b-builds-sophon-realtime-4b-tag---flash---e2e)
+- **2026-11-24 · Try it in your browser**, no GPU, no sign-up. [Hugging Face Space](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime)
 
 <details><summary>Older news</summary>
 
-- **2026-11-29 · Fine-tune the 4B** on one GPU (~12 GB). [Guide](finetune/README.md#7-4b-builds-sophon-realtime-4b-tag---flash---e2e)
-- **2026-11-24 · Try it in your browser**, no GPU, no sign-up. [Hugging Face Space](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime)
 - **2026-11-19 · SillyTavern plugin:** call your character in real time. [sophon-sillytavern](https://github.com/adventists-ai/sophon-sillytavern)
 - **2026-11-18 · v1.5:** the 4B on a 24 GB GPU (4-bit) or a 16 GB Mac. [Details](#smaller-machines)
 - **2026-11-16 · v1.4: Sophon-Realtime 4B**, Tag, Flash and E2E on one consumer GPU. [Details](#4b-builds)

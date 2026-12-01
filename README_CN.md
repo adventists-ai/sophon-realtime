@@ -72,13 +72,13 @@ https://github.com/user-attachments/assets/4d6c74f5-3bbf-4dc2-8b11-f90ff85de4a2
 ## 最新进展
 
 - **2026-12-01 · 同一场考试，四个开源模型**：4B 在每项测试上都领先 Haru-4B、PersonaPlex-7B、Moshi。[结果](bench/compare_4b/README.md)
-- **2026-11-30 · 打电话体验**：+1 650-547-4466，中英文都行。
+- **2026-11-30 · 打电话体验**：+1 650-547-4466，拨通就能聊。
 - **2026-11-30 · 接入 LiveKit、Pipecat**：当智能体的语音，框架只多约 0.05 秒。[教程](docs/frameworks_CN.md)
+- **2026-11-29 · 4B 可以微调**，单卡约 12 GB。[微调指南](finetune/README_CN.md#7-4b-版sophon-realtime-4b-tag---flash---e2e)
+- **2026-11-24 · 浏览器里直接聊**，不用显卡、不用注册。[Hugging Face Space](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime)
 
 <details><summary>更早的进展</summary>
 
-- **2026-11-29 · 4B 可以微调**，单卡约 12 GB。[微调指南](finetune/README_CN.md#7-4b-版sophon-realtime-4b-tag---flash---e2e)
-- **2026-11-24 · 浏览器里直接聊**，不用显卡、不用注册。[Hugging Face Space](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime)
 - **2026-11-19 · 酒馆（SillyTavern）插件**：和角色实时通话。[sophon-sillytavern](https://github.com/adventists-ai/sophon-sillytavern)
 - **2026-11-18 · v1.5**：4B 上 24 GB 显卡（4 位）和 16 GB 的 Mac。[详情](#更小的机器)
 - **2026-11-16 · v1.4：Sophon-Realtime 4B 版**，Tag、Flash、E2E 一张消费级显卡就能跑。[详情](#4b-版)
