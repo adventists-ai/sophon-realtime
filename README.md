@@ -78,15 +78,15 @@ https://github.com/user-attachments/assets/1d9442ef-84b0-45a3-acd4-2d05a9562397
 - **2026-11-29 · Fine-tune the 4B:** adapt Sophon-Realtime-4B to your persona or domain with ms-swift on one GPU (~12 GB), merge on CPU and serve it with the same builds; the 4B tag LoRA is now published. [Guide](finetune/README.md#7-4b-builds-sophon-realtime-4b-tag---flash---e2e)
 - **2026-11-24 · Try it on Hugging Face:** talk to Sophon-Realtime in your browser, no GPU and no sign-up: interrupt it, laugh with it, turn on your camera. [Hugging Face Space](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime)
 - **2026-11-19 · SillyTavern plugin:** call your character in real time from SillyTavern, with interruptions, a cloned voice per character and the call written back into the chat; your own GPU (4B on one 24 GB card) or the API. [sophon-sillytavern](https://github.com/adventists-ai/sophon-sillytavern) · [demo](https://x.com/BKJinAI/status/2123275865257807933)
-- **2026-11-18 · v1.5: 4B on smaller machines** — [Tag-4B-W4](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-Tag-W4) runs on one 24 GB GPU (4-bit brain, about 21 GB; speech and sound tags unchanged), and [Mac 4B](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-Flash-MLX) on Apple silicon Macs with 16 GB (MLX; it starts speaking 0.3–0.5 s after you stop). [Details](#smaller-machines-new-in-15)
-- **2026-11-16 · v1.4: Sophon-Realtime 4B** — Tag, Flash and E2E with a 4B brain, on one consumer GPU (Flash 24 GB; Tag and E2E 32 GB). Full-duplex turn-taking and sound tags carry over (Full-Duplex-Bench v1.0, official scoring: Tag 98.2, E2E 98.6, Flash 96.3); much less knowledge than 32B (VoiceBench 62.4). [Details](#4b-builds-new-in-14) · [Tag](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-Tag) · [Flash](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-Flash) · [E2E](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-E2E)
+- **2026-11-18 · v1.5: 4B on smaller machines** — [Tag-4B-W4](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-Tag-W4) runs on one 24 GB GPU (4-bit brain, about 21 GB; speech and sound tags unchanged), and [Mac 4B](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-Flash-MLX) on Apple silicon Macs with 16 GB (MLX; it starts speaking 0.3–0.5 s after you stop). [Details](#smaller-machines)
+- **2026-11-16 · v1.4: Sophon-Realtime 4B** — Tag, Flash and E2E with a 4B brain, on one consumer GPU (Flash 24 GB; Tag and E2E 32 GB). Full-duplex turn-taking and sound tags carry over (Full-Duplex-Bench v1.0, official scoring: Tag 98.2, E2E 98.6, Flash 96.3); much less knowledge than 32B (VoiceBench 62.4). [Details](#4b-builds) · [Tag](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-Tag) · [Flash](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-Flash) · [E2E](https://huggingface.co/adventists-ai/Sophon-Realtime-4B-E2E)
 
 <details><summary>Older news</summary>
 
 - **2026-11-14 · Try it without a GPU:** hosted API, OpenAI Realtime-compatible, with all three builds; sign up and get 3 hours of free voice chat. [Console](https://api.adventists.ai/console/) · [API docs](https://api.adventists.ai/console/docs)
 - **2026-11-13 · Sophon-Realtime on Mac:** Flash-4bit runs locally on Apple silicon (MLX, 36 GB+ recommended), full duplex with turn-taking, barge-in and echo cancellation; it starts speaking about 1 s after you stop. [mac/](mac/README.md) · [weights](https://huggingface.co/adventists-ai/Sophon-Realtime-32B-Flash-4bit-MLX)
 - **2026-11-13 · v1.2: long replies are spoken to the end** in Tag, Flash and E2E, however long they are; plus **Flash-4bit** for one 32 GB GPU. [Release notes](https://github.com/adventists-ai/sophon-realtime/releases/tag/v1.2.0) · [Flash-4bit](flash/README.md#flash-4bit-one-32-gb-gpu)
-- **2026-11-11 · v1.1: zero-shot voice cloning** in Tag and Flash: a few seconds of audio and it talks to you in that voice, in real time. [Watch the demo](#zero-shot-voice-cloning-new-in-v11)
+- **2026-11-11 · v1.1: zero-shot voice cloning** in Tag and Flash: a few seconds of audio and it talks to you in that voice, in real time. [Watch the demo](#zero-shot-voice-cloning)
 - **2026-11-11 · E2E becomes a full build on one GPU**, with first audio in about 0.25 s; it can also be served by vLLM-Omni like Tag and Flash. [Details](#e2e)
 - **2026-11-09 · Try it online** on [ModelScope Studio](https://www.modelscope.ai/studios/AdventistsAI/Sophon-Realtime), and **Live mode** (OpenAI GPT-Live compatible: hands lookups to your own backend while it keeps talking) is open source. [Live mode](live/README.md)
 - **2026-11-08 · v1.0:** first open-source release of the Tag, Flash and E2E builds.
@@ -114,7 +114,7 @@ All three builds share the same brain: one 32B model that listens to your voice,
 
 **Which one?** Start with **Tag** if you want the voice to act. Pick **Flash** if the number of users per GPU matters most. Pick **E2E** for the fastest first audio with a voice that still laughs and sighs. Tag and Flash share the same APIs, so you can switch later; E2E runs on its own engine or, since 1.1.4, on vLLM-Omni with the same APIs as Tag and Flash.
 
-### 4B builds (new in 1.4)
+### 4B builds
 
 The same three builds with a 4B brain ([DuplexJev-4B-Para](https://huggingface.co/adventists-ai/DuplexJev-4B-Para) with a tag-writing adapter), for one consumer GPU. The speech stages and voices are the same as in the 32B builds; there is no image input.
 
@@ -128,7 +128,7 @@ The same three builds with a 4B brain ([DuplexJev-4B-Para](https://huggingface.c
 
 The 4B brain keeps the conversation skills (turn-taking, back-channels, barge-in, sound tags at the same rate as the reference data) but knows and reasons much less: VoiceBench 62.4 (32B: 82.8), Big Bench Audio 44.3% (32B: 81.8%). Use it for local demos, companions and characters, and turn-taking research; use 32B or the [hosted API](https://api.adventists.ai/console/) when answers must be right. **The 4B builds do not support tool calling** (it answers instead of calling the tool; see [#20](https://github.com/adventists-ai/sophon-realtime/issues/20)); for tools and Live mode delegation, use a 32B build. `start.sh` sees a 4B model and picks its config.
 
-#### Smaller machines (new in 1.5)
+#### Smaller machines
 
 | | **Tag-4B-W4** | **Mac 4B** (Flash-4B on MLX) |
 |---|---|---|
@@ -185,6 +185,16 @@ GPU=0 PORT=8000 bash start.sh
 python client_example.py --wav my_question.wav --lang en
 ```
 
+**4B on one 24 GB GPU** (Flash-4B, uses about 21 GB):
+
+```bash
+cd sophon-realtime/flash
+bash install.sh
+modelscope download --model AdventistsAI/Sophon-Realtime-4B-Flash --local_dir ./model   # or: hf download adventists-ai/Sophon-Realtime-4B-Flash --local-dir ./model
+GPU=0 PORT=8000 bash start.sh   # sees the 4B model and picks its config
+python client_example.py --wav my_question.wav --lang en --voice chelsie
+```
+
 **Flash** (one 80 GB GPU):
 
 ```bash
@@ -206,11 +216,7 @@ cd sophon-realtime && bash mac/install.sh   # environment + Sophon-Realtime-32B-
 
 Details: [mac/README.md](mac/README.md).
 
-**Optional: Live mode** (OpenAI GPT-Live compatible, see [live/](live/README.md)), next to a running engine:
-
-```bash
-cd sophon-realtime/live && BUILD=tag PORT=8000 LIVE_PORT=8780 bash start_live.sh   # GPT-Live clients: ws://HOST:8780/v1/live/sessions
-```
+**Live mode** (GPT-Live compatible, delegation to your backend): see [Live mode](#live-mode-openai-gpt-live-compatible) below.
 
 ## Live mode (OpenAI GPT-Live compatible)
 
@@ -245,7 +251,7 @@ cd ../live && BUILD=tag PORT=8000 LIVE_PORT=8780 bash start_live.sh
 
 Live mode needs a 32B build: the 4B builds do not delegate yet. Protocol coverage, keys, the `say` extension, framework examples and limits: [live/README.md](live/README.md).
 
-## Zero-shot voice cloning (new in v1.1)
+## Zero-shot voice cloning
 
 Give Sophon a few seconds of someone's voice and it talks to you in that voice, in real time. No fine-tuning, no restart, one GPU. Works in the Tag and Flash builds, and in E2E since 1.3.0.
 
@@ -279,7 +285,7 @@ E2E can be served in two ways, with the same weights and the same voice: by our 
 
 ## Fine-tuning
 
-Adapt the brain (persona, tone, domain knowledge, tool use) with LoRA in [ms-swift](https://github.com/modelscope/ms-swift) on one 80 GB GPU. The voice, expressive sound tags and turn-taking are kept. See [finetune/](finetune/README.md).
+Adapt the brain (persona, tone, domain knowledge, tool use) with LoRA in [ms-swift](https://github.com/modelscope/ms-swift): the 32B brain on one 80 GB GPU, the 4B brain on one 24 GB GPU (about 12 GB in training; merge on CPU). The voice, expressive sound tags and turn-taking are kept. See [finetune/](finetune/README.md).
 
 ## Integrations
 
