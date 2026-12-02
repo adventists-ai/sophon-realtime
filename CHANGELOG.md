@@ -6,7 +6,7 @@ Second digit: new features or new weights; third digit: fixes only.
 
 ## Unreleased (2026-12-02): Flash talker update
 
-- **Flash: long replies no longer stop early** ([#24](https://github.com/adventists-ai/sophon-realtime/issues/24)). The talker weights `talker/model.safetensors` are replaced with a retrained version in every Flash repo on Hugging Face and ModelScope: 32B-Flash, 32B-Flash-BF16, 32B-Flash-4bit, 32B-Flash-4bit-MLX, 4B-Flash and 4B-Flash-MLX (new sha256 `4058a6b5f8a1…`). The old talker had been fine-tuned on short clips only and tended to end a reply after 10–15 s of speech, at the end of a sentence; the new one reads the whole reply. Same file format, no code change: download `talker/model.safetensors` again and restart. Very long replies (over two minutes) can still miss the last sentence now and then.
+- **Flash: long replies no longer stop early** ([#24](https://github.com/adventists-ai/sophon-realtime/issues/24)). The talker weights `talker/model.safetensors` are replaced with a retrained version in every Flash repo on Hugging Face and ModelScope: 32B-Flash, 32B-Flash-BF16, 32B-Flash-4bit, 32B-Flash-4bit-MLX, 4B-Flash and 4B-Flash-MLX (new sha256 `4058a6b5f8a1…`). The old talker tended to end a reply at a sentence break after 10–15 s of speech, most often with the default `chelsie` voice; the new one reads the whole reply. Same file format, no code change: download `talker/model.safetensors` again and restart. Very long replies (over two minutes) can still miss the last sentence now and then.
 
 ## Unreleased (2026-11-30)
 
