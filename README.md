@@ -54,19 +54,28 @@ https://github.com/user-attachments/assets/1d9442ef-84b0-45a3-acd4-2d05a9562397
 - **One 80 GB GPU for every build, one command.** Tag and Flash are served by vLLM-Omni; up to 16 (Tag, E2E) or 40 (Flash) concurrent users per GPU. Native support is being upstreamed into vLLM-Omni ([#11149](https://github.com/vllm-project/vllm-omni/pull/11149), in review); in our tests it is as fast or faster. Apache-2.0 code and weights, free for commercial use.
 
 <p align="center">
-  <img src="docs/assets/bench/fdb1_turn_en.png" width="49%" alt="Full-Duplex-Bench v1.0 turn-taking, open models">
-  <img src="docs/assets/bench/voicebench_en.png" width="49%" alt="VoiceBench overall, full-duplex models">
+  <img src="docs/assets/bench/scorecard_en.png" width="100%" alt="Sophon-Realtime benchmark scorecard">
+</p>
+
+<details>
+<summary>All benchmark charts</summary>
+
+<p align="center">
+  <img src="docs/assets/bench/fdb1_turn_en.png" width="100%" alt="Full-Duplex-Bench v1.0 turn-taking, open models">
+  <img src="docs/assets/bench/voicebench_en.png" width="100%" alt="VoiceBench overall, full-duplex models">
 </p>
 <p align="center">
-  <img src="docs/assets/bench/bba_en.png" width="49%" alt="Big Bench Audio">
-  <img src="docs/assets/bench/fdb3_en.png" width="49%" alt="Full-Duplex-Bench v3 tool use, Pass@1">
+  <img src="docs/assets/bench/bba_en.png" width="100%" alt="Big Bench Audio">
+  <img src="docs/assets/bench/fdb3_en.png" width="100%" alt="Full-Duplex-Bench v3 tool use, Pass@1">
 </p>
 <p align="center">
-  <img src="docs/assets/bench/paraling_en.png" width="49%" alt="Paralinguistic understanding, public benchmarks combined">
+  <img src="docs/assets/bench/paraling_en.png" width="100%" alt="Paralinguistic understanding, public benchmarks combined">
 </p>
 <p align="center">
-  <img src="docs/assets/bench/nvv3_en.png" width="98%" alt="NVV-SuperBench, non-verbal sounds in speech, three builds">
+  <img src="docs/assets/bench/nvv3_en.png" width="100%" alt="NVV-SuperBench, non-verbal sounds in speech, three builds">
 </p>
+
+</details>
 
 <sub>Self-run unless noted. Full-Duplex-Bench v1.0: mean of the two pause-handling sets, smooth turn-taking and user interruption, official scripts and the official rule that only speech inside the test window counts (since 2026-11-27; our earlier scorer also counted words spoken after the window and gave lower numbers, e.g. 32B 94.0, 4B-Tag 94.3); Haru-4B self-run with its own server and default character card, other models from the FDB official table. VoiceBench: official evaluators with a gpt-4o-mini judge; AlpacaEval on the standard 199-question subset. Big Bench Audio: GPT-4.1 judges the transcript of the spoken answer; other models from Artificial Analysis. Full-Duplex-Bench v3: best of several runs; other systems from the FDB v3 paper (Apr 2026). Paralinguistic understanding: same prompts and option rotation for every model. NVV-SuperBench: official prompts and metric, 50 items per class per language, Gemini 3 Flash judge; the three builds speak the same tagged reply texts in the Chelsie voice. Latency and concurrency: one H100 80 GB, users arriving within 10 s.</sub>
 

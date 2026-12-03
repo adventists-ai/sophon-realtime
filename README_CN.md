@@ -53,19 +53,28 @@ https://github.com/user-attachments/assets/4d6c74f5-3bbf-4dc2-8b11-f90ff85de4a2
 - **三个版本都只要一张 80 GB 显卡、一条命令。** Tag 和 Flash 基于 vLLM-Omni 部署；单卡建议并发 Tag、E2E 16 路，Flash 40 路。原生支持正在并入 vLLM-Omni 官方仓库（[#11149](https://github.com/vllm-project/vllm-omni/pull/11149)，评审中），我们实测速度持平或更快。代码和权重都是 Apache-2.0，可以商用。
 
 <p align="center">
-  <img src="docs/assets/bench/fdb1_turn_zh.png" width="49%" alt="Full-Duplex-Bench v1.0 话轮，开源模型">
-  <img src="docs/assets/bench/voicebench_zh.png" width="49%" alt="VoiceBench 总分，全双工模型">
+  <img src="docs/assets/bench/scorecard_zh.png" width="100%" alt="Sophon-Realtime 评测一览">
+</p>
+
+<details>
+<summary>全部评测图</summary>
+
+<p align="center">
+  <img src="docs/assets/bench/fdb1_turn_zh.png" width="100%" alt="Full-Duplex-Bench v1.0 话轮，开源模型">
+  <img src="docs/assets/bench/voicebench_zh.png" width="100%" alt="VoiceBench 总分，全双工模型">
 </p>
 <p align="center">
-  <img src="docs/assets/bench/bba_zh.png" width="49%" alt="Big Bench Audio">
-  <img src="docs/assets/bench/fdb3_zh.png" width="49%" alt="Full-Duplex-Bench v3 工具调用 Pass@1">
+  <img src="docs/assets/bench/bba_zh.png" width="100%" alt="Big Bench Audio">
+  <img src="docs/assets/bench/fdb3_zh.png" width="100%" alt="Full-Duplex-Bench v3 工具调用 Pass@1">
 </p>
 <p align="center">
-  <img src="docs/assets/bench/paraling_zh.png" width="49%" alt="副语言理解，公开基准合计">
+  <img src="docs/assets/bench/paraling_zh.png" width="100%" alt="副语言理解，公开基准合计">
 </p>
 <p align="center">
-  <img src="docs/assets/bench/nvv3_zh.png" width="98%" alt="NVV-SuperBench，三个版本的非语言声音">
+  <img src="docs/assets/bench/nvv3_zh.png" width="100%" alt="NVV-SuperBench，三个版本的非语言声音">
 </p>
+
+</details>
 
 <sub>除注明外均为自测。Full-Duplex-Bench v1.0：两组停顿处理、顺畅接话、用户打断四项平均，官方脚本，按官方计分只计测试时间窗内的语音（2026-11-27 起；之前我们的计分把时间窗之后说的词也算进去，分数偏低，例如 32B 94.0、4B-Tag 94.3）；Haru-4B 用其自带服务和默认角色卡自测，其他模型取 FDB 官方表。VoiceBench：官方评测脚本，gpt-4o-mini 裁判；AlpacaEval 用标准 199 题子集。Big Bench Audio：GPT-4.1 对语音回答的转写打分，其他模型数据来自 Artificial Analysis。Full-Duplex-Bench v3：多次运行取最好，其他系统数据来自 FDB v3 论文（2026 年 4 月）。副语言理解：所有模型同样的提示词和选项轮换。NVV-SuperBench：官方题目与指标，每类每种语言 50 条，Gemini 3 Flash 裁判；三个版本念同一批带标签的回复文字，同用 Chelsie 音色。延迟和并发：单张 H100 80 GB，用户在 10 秒内陆续接入。</sub>
 
