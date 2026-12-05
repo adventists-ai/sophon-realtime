@@ -49,12 +49,12 @@ fi
 [ -x "$UV" ] || die "could not install uv."
 [ -x "$H/.venv/bin/python" ] || "$UV" venv -q --python 3.12 "$H/.venv"
 "$UV" pip install -q --python "$H/.venv/bin/python" "mlx>=0.29" "mlx-lm>=0.28" "mlx-audio==0.6.5" livekit sounddevice soundfile scipy numpy websockets \
-  "transformers>=4.57" huggingface_hub modelscope
+  "transformers>=4.57" huggingface_hub modelscope aiohttp onnxruntime
 
 # --- code ------------------------------------------------------------------------------------------------------------------------------
 say "Program files"
 mkdir -p "$H/app"
-for f in engine.py mlx_ear.py aec.py adapt.py live.py serve.py speaker.py system_prompt.json; do rm -f "$H/app/$f"; cp "$HERE/$f" "$H/app/$f"; chmod 644 "$H/app/$f"; done
+for f in engine.py mlx_ear.py aec.py adapt.py live.py serve.py speaker.py tools.py system_prompt.json; do rm -f "$H/app/$f"; cp "$HERE/$f" "$H/app/$f"; chmod 644 "$H/app/$f"; done
 L=""; [ "$SIZE" = 4B ] && L="-4b"   # 32B keeps the old command names; 4B gets sophon-4b / sophon-4b-serve
 cat > "$H/sophon$L" <<EOS
 #!/bin/bash
