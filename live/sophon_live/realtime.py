@@ -199,6 +199,9 @@ class RealtimeSession:
         self.bk_wait: dict = {}                # call_id -> future for back-office tool calls
         self.hold: dict | None = None           # non-interruptible say in progress
         self.held: list = []                   # caller audio held back meanwhile
+        self.text_only = False                 # the client's latest item is text, which this gateway does not feed to the engine
+        self.dropped: set = set()              # engine reply ids of responses the client cancelled: their late audio is not sent
+        self.applied: tuple | None = None      # (system text, tools) the engine has, so an update that changes neither is not sent again
 
     async def send(self, ev: dict) -> None:
         ev.setdefault("event_id", _id("event"))
@@ -251,13 +254,17 @@ class RealtimeSession:
                 await self.engine.start(instructions=self._sys(), voice=DEFAULT_VOICE, lang=self.lang, tools=tools, history=[])
             except Exception as e:  # noqa: BLE001
                 log.exception("engine start failed"); await self.error(f"engine unavailable: {e}", "server_error"); return
+            self.applied = (self._sys(), json.dumps(tools, sort_keys=True))
             self.tasks = [asyncio.create_task(self._engine_events()), asyncio.create_task(self._idle_feed())]
             log.info("realtime %s started lang=%s tools=%d in=%s out=%s", self.id, self.lang, len(tools), self.in_fmt, self.out_fmt)
-        else:
+        elif (self._sys(), json.dumps(tools, sort_keys=True)) != self.applied:   # clients resend session.update for turn_detection alone
             old_tools = self.engine.cfg["extra_body"].get("tools")
             self.engine.cfg["extra_body"]["tools"] = tools
-            ok, err = await self.engine.set_instructions(self._sys())
-            if not ok:                                         # the engine kept the previous session: say so instead of session.updated
+            res = await self.engine.set_instructions(self._sys())
+            ok, err = res if isinstance(res, tuple) else (res is not False, None)
+            if ok:
+                self.applied = (self._sys(), json.dumps(tools, sort_keys=True))
+            else:                                         # the engine kept the previous session: say so instead of session.updated
                 self.engine.cfg["extra_body"]["tools"] = old_tools
                 self.cfg, self.lang, self.in_fmt, self.out_fmt = before
                 err = err or {}
@@ -309,8 +316,9 @@ class RealtimeSession:
                 fut = self.bk_wait.pop(item.get("call_id"), None)
                 if fut is not None:
                     if not fut.done(): fut.set_result(str(item.get("output", "")))
-                else:
-                    self.pending_outputs.append((item.get("call_id"), str(item.get("output", ""))))
+                else:                                          # one output per call: a later one (a final after an interim) replaces it
+                    cid = item.get("call_id")
+                    self.pending_outputs = [(c, o) for c, o in self.pending_outputs if c != cid] + [(cid, str(item.get("output", "")))]
                 item = dict(item, id=item.get("id") or _id("item"), object="realtime.item", status="completed")
                 await self.send({"type": "conversation.item.added", "previous_item_id": ev.get("previous_item_id"), "item": item})
                 await self.send({"type": "conversation.item.done", "previous_item_id": ev.get("previous_item_id"), "item": item})
@@ -319,6 +327,7 @@ class RealtimeSession:
                 item = dict(item, id=item.get("id") or _id("item"), object="realtime.item", status="completed")
                 await self.send({"type": "conversation.item.created", "previous_item_id": ev.get("previous_item_id"), "item": item})
                 log.info("realtime %s: text/other item ignored (speech input only): %s", self.id, str(item)[:120])
+                self.text_only = True
         elif t == "response.create" and isinstance((ev.get("response") or {}).get("say"), str):
             await self._say(ev)
         elif t == "response.create":
@@ -327,6 +336,12 @@ class RealtimeSession:
                 self.resp["closing"] = True                   # the lead-in still playing: its remaining audio stays with it
             r = await self._begin(meta)
             r["forced"] = True; self._track(r)
+            text_only, self.text_only = self.text_only or "input" in (ev.get("response") or {}), False
+            if text_only and not self.pending_outputs:
+                # an answer to text (a greeting, an out-of-band response.input) cannot be made: end the response at once rather than
+                # leaving it open for 12 s, which holds back the client's next response.create (tool results included)
+                log.info("realtime %s: response.create for text input ended empty (speech input only)", self.id)
+                await self._finish(r); return
             r["empty_timer"] = asyncio.get_running_loop().call_later(12.0, lambda: asyncio.ensure_future(self._finish_if_empty(r)))
             if self.pending_outputs:
                 outs, self.pending_outputs = self.pending_outputs, []
@@ -337,7 +352,15 @@ class RealtimeSession:
                 log.info("realtime %s: %d tool result(s) -> follow-up", self.id, len(outs))
             # otherwise the engine answers on its own turn detection; nothing to force
         elif t == "response.cancel":
-            pass
+            r = self.resp
+            if r is None or r["done"]:
+                await self.error("Cancellation failed: no active response found", "response_cancel_not_active", eid)
+            else:
+                self.dropped.add(r.get("erid") or "_")         # "_": an engine without reply ids, until its next reply is done
+                await self._finish(r, "cancelled")
+                cancel = getattr(self.engine, "cancel", None)  # an engine that can stop generating does; otherwise its audio is dropped here
+                if cancel is not None:
+                    await cancel()
         elif t == "conversation.item.truncate":
             await self.send({"type": "conversation.item.truncated", "item_id": ev.get("item_id"), "content_index": ev.get("content_index", 0),
                              "audio_end_ms": ev.get("audio_end_ms", 0)})
@@ -653,6 +676,8 @@ class RealtimeSession:
             e = await q.get(); t = e["t"]
             if t in ("audio", "text"):
                 erid = e.get("rid")
+                if (erid or "_") in self.dropped:
+                    continue                                   # the rest of a reply the client cancelled
                 r = self._route(erid)
                 if r is None:
                     r = await self._begin(erid=erid); self._track(r)
@@ -681,9 +706,12 @@ class RealtimeSession:
                 await self._call(e)
             elif t == "done":
                 erid = e.get("rid")
-                r = next((x for x in self._open if x.get("erid") == erid and not x["done"]), None) if erid else None
+                if (erid or "_") in self.dropped:
+                    self.dropped.discard(erid or "_"); continue
+                opn = getattr(self, "_open", [])                 # unset until a first response is tracked (a first reply that is only a call)
+                r = next((x for x in opn if x.get("erid") == erid and not x["done"]), None) if erid else None
                 if r is None:
-                    r = next((x for x in self._open if not x["done"] and x["audio"]), None)
+                    r = next((x for x in opn if not x["done"] and x["audio"]), None)
                 if r is not None:
                     await self._finish(r)
             elif t == "cancel":
