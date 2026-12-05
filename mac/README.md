@@ -52,6 +52,10 @@ The conversation ends by itself: `--followup` seconds after a reply has played (
 
 Optionally the server answers only the voice that woke the device: with the WeSpeaker ONNX model present (`"$HOME/sophon-mac/.venv/bin/hf" download Wespeaker/wespeaker-voxceleb-resnet34-LM voxceleb_resnet34_LM.onnx --local-dir "$HOME/sophon-mac/models/speaker"` and `uv pip install onnxruntime` into the same environment), the first voice heard after connecting is taken as the owner, and speech in other voices (a television, bystanders) starts no reply, does not keep the conversation open, and a reply it cut off is resumed. `--speaker-threshold` sets the similarity score, and `--dump-dir` keeps the audio behind each verdict to calibrate it. The model's licence is CC BY 4.0.
 
+## Tool calling
+
+In Python, `Session(brain, play, tools=[...], on_tool_call=fn)` takes OpenAI Realtime or Chat Completions style tool definitions. `fn(call)` gets `{"id", "name", "arguments"}` and must not block; the answer goes to `session.tool_result(call["id"], output)` from any thread, and the model continues with a spoken answer. `python mac/tests/check_tools_with_model.py` exercises it against the weights, and `python3 -m unittest discover -s mac/tests` runs the rest.
+
 ## Speed (M4 Max, 36 GB)
 | | |
 |---|---|
@@ -73,4 +77,4 @@ which is what takes most of the time; chips with more GPU cores (Max / Ultra) ar
 ## Status and limits
 - Tested on an M4 Max (36 GB) with real-time simulated audio input (speech played into the engine at real-time pace, simulated room echo).
   Live microphone runs and numbers from other Macs are very welcome in [issue #1](https://github.com/adventists-ai/sophon-realtime/issues/1).
-- One conversation at a time. Camera input, tool calls and zero-shot voice cloning are not in the Mac version yet (built-in voices only).
+- One conversation at a time. Camera input and zero-shot voice cloning are not in the Mac version yet (built-in voices only).
