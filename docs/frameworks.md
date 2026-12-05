@@ -2,6 +2,8 @@
 
 Run Sophon-Realtime on your own GPU and use it as the voice of a [LiveKit Agents](https://github.com/livekit/agents) or [Pipecat](https://github.com/pipecat-ai/pipecat) agent. Both frameworks work in **two modes**:
 
+Using Sophon as the realtime voice of [OpenClaw](https://github.com/openclaw/openclaw) Talk instead: see [openclaw.md](openclaw.md).
+
 | Mode | Protocol | Use it when | LiveKit | Pipecat |
 |---|---|---|---|---|
 | **Realtime** | OpenAI Realtime (`/v1/realtime`) | You want a speech-to-speech model with function calling, like `gpt-realtime` | `sophon.RealtimeModel` ([plugin](https://pypi.org/project/livekit-plugins-sophon/)) | `OpenAIRealtimeLLMService(base_url=...)` |
