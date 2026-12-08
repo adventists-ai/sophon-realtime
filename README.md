@@ -158,7 +158,7 @@ Live mode needs a 32B build: the 4B builds do not delegate yet. Protocol coverag
 
 Four ways to give it a character, from one line of text to a full persona with memory:
 
-- **Ready-made, in the Space.** Pick a character (Zhizi, Wukong, Holmes, Seraphina); each comes with its own personality and voice.
+- **Ready-made, in the Space.** Pick a character (Sophon, Sun Wukong, Sherlock Holmes, Seraphina); each comes with its own personality and voice.
 - **Your own, in one line.** Put the character in `session.update` → `instructions`. Thinking while talking, hearing and seeing all keep working in character.
 - **Persona harness: a character that remembers and gets things done.** Our hosted character platform, already running voice products for device makers:
   - **Characters**: templates with persona, speaking style and emotion system; one character per user or device.
