@@ -22,6 +22,7 @@
   <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20v2--29B-Hugging%20Face-yellow" alt="v2-29B on Hugging Face"></a>
   <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B-4bit"><img src="https://img.shields.io/badge/%F0%9F%A4%97%204bit-Hugging%20Face-yellow" alt="v2-29B-4bit on Hugging Face"></a>
   <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B-MLX"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Mac%20(MLX)-Hugging%20Face-yellow" alt="v2-29B-MLX on Hugging Face"></a>
+  <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B-GGUF"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20GGUF%20(llama.cpp)-Hugging%20Face-yellow" alt="v2-29B-GGUF on Hugging Face"></a>
   <a href="https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-v2-29B"><img src="https://img.shields.io/badge/v2--29B-ModelScope-624aff" alt="v2-29B on ModelScope"></a>
   <a href="https://huggingface.co/spaces/adventists-ai/Sophon-Realtime-v2"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Try%20it-Hugging%20Face%20Spaces-22D3A6" alt="Try it on Hugging Face Spaces"></a>
   <a href="https://www.modelscope.cn/studios/AdventistsAI/Sophon-Realtime-v2"><img src="https://img.shields.io/badge/Try%20it-ModelScope-22D3A6" alt="Try it on ModelScope"></a>
@@ -342,6 +343,8 @@ uv pip install mlx==0.32.5 mlx-lm==0.32.2 mlx-audio==0.6.9 mlx-whisper transform
 python live.py              # English; --lang zh for Chinese; add --no-aec with headphones
 ```
 
+**llama.cpp (GGUF)**, CUDA or Metal: apply our patch to llama.cpp, then `serve.sh` starts two `llama-server`s and the full-duplex engine. Steps on the [GGUF card](https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B-GGUF).
+
 ## Builds
 
 | build | runs on | first audio | notes |
@@ -349,8 +352,9 @@ python live.py              # English; --lang zh for Chinese; add --no-aec with 
 | [**Sophon-Realtime-v2-29B**](https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B) | one 80 GB GPU | about 0.5 s | full precision, the numbers above |
 | [**Sophon-Realtime-v2-29B-4bit**](https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B-4bit) | one 32 GB GPU | about 1 s | 4-bit brain and voice |
 | [**Sophon-Realtime-v2-29B-MLX**](https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B-MLX) | Apple-silicon Mac, ~23 GB | about 1 s | own MLX engine; full duplex with barge-in and echo cancellation |
+| [**Sophon-Realtime-v2-29B-GGUF**](https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B-GGUF) | one GPU (CUDA, ~33 GB) or a Mac (Metal, ~36 GB) | about 1.5 s on a GPU | llama.cpp with our patch; Q4_K_M or Q8_0 brain |
 
-All three on [ModelScope](https://www.modelscope.cn/collections/AdventistsAI/Sophon-Realtime) too, under the same names.
+All four on [ModelScope](https://www.modelscope.cn/collections/AdventistsAI/Sophon-Realtime) too, under the same names.
 
 ## More of the family: Tag, Flash, E2E, 4B
 
