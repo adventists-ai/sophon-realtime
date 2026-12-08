@@ -22,6 +22,7 @@
   <a href="https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-v2-29B"><img src="https://img.shields.io/badge/v2--29B-ModelScope-624aff" alt="v2-29B 魔搭"></a>
   <a href="https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-v2-29B-4bit"><img src="https://img.shields.io/badge/4bit-ModelScope-624aff" alt="v2-29B-4bit 魔搭"></a>
   <a href="https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-v2-29B-MLX"><img src="https://img.shields.io/badge/Mac%20(MLX)-ModelScope-624aff" alt="v2-29B-MLX 魔搭"></a>
+  <a href="https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-v2-29B-GGUF"><img src="https://img.shields.io/badge/GGUF%20(llama.cpp)-ModelScope-624aff" alt="v2-29B-GGUF 魔搭"></a>
   <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20v2--29B-Hugging%20Face-yellow" alt="v2-29B Hugging Face"></a>
   <a href="https://www.modelscope.cn/studios/AdventistsAI/Sophon-Realtime-v2"><img src="https://img.shields.io/badge/在线体验-魔搭创空间-22D3A6" alt="魔搭创空间"></a>
   <a href="https://huggingface.co/spaces/adventists-ai/Sophon-Realtime-v2"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Try%20it-Hugging%20Face%20Spaces-22D3A6" alt="Hugging Face Space"></a>
@@ -342,6 +343,8 @@ uv pip install mlx==0.32.5 mlx-lm==0.32.2 mlx-audio==0.6.9 mlx-whisper transform
 python live.py --lang zh     # 中文；不加 --lang 是英文；戴耳机加 --no-aec
 ```
 
+**llama.cpp（GGUF）**，CUDA 或 Metal：给 llama.cpp 打上我们的补丁，`serve.sh` 会启动两个 `llama-server` 和全双工引擎。步骤见 [GGUF 模型卡](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-v2-29B-GGUF)。
+
 ## 版本
 
 | 版本 | 硬件 | 开口 | 说明 |
@@ -349,8 +352,9 @@ python live.py --lang zh     # 中文；不加 --lang 是英文；戴耳机加 -
 | [**Sophon-Realtime-v2-29B**](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-v2-29B) | 一张 80 GB 显卡 | 约 0.5 秒 | 满精度，上面的成绩都是这一版 |
 | [**Sophon-Realtime-v2-29B-4bit**](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-v2-29B-4bit) | 一张 32 GB 显卡 | 约 1 秒 | 大脑和声音都是 4 位 |
 | [**Sophon-Realtime-v2-29B-MLX**](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-v2-29B-MLX) | Apple 芯片的 Mac，约 23 GB | 约 1 秒 | 自带 MLX 引擎；全双工，可打断，带回声消除 |
+| [**Sophon-Realtime-v2-29B-GGUF**](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-v2-29B-GGUF) | 一张显卡（CUDA，约 33 GB）或 Mac（Metal，约 36 GB） | 显卡上约 1.5 秒 | llama.cpp 加我们的补丁；大脑 Q4_K_M 或 Q8_0 |
 
-三个版本在 Hugging Face（adventists-ai）上同名同步。全系列合集：[魔搭合集](https://www.modelscope.cn/collections/AdventistsAI/Sophon-Realtime)。
+四个版本在 Hugging Face（adventists-ai）上同名同步。全系列合集：[魔搭合集](https://www.modelscope.cn/collections/AdventistsAI/Sophon-Realtime)。
 
 ## 智子家族的其他成员：Tag、Flash、E2E、4B
 
