@@ -38,20 +38,147 @@
 
 ## 亮点
 
-- **同步深度思考：边说边想。** 你说完，它约半秒就开口；一条平行的思考流在后台继续推理，想到哪一步，话就跟到哪一步，就像人的想法随时指引着说出口的话。说到数字或结论而思考还没到时，它会等思考，不会先抢答再改口。
-- **语音推理 97.3（Big Bench Audio），超越 OpenAI 全系实时语音模型。** GPT-Realtime-2（High）96.6、GPT-Realtime-2.1（High）95.8、Gemini 3.8 Live 91.7、GPT-Live-1 90.1、上一代 v1 81.8。题目按实时语速念给它听，判分只看它真正说出口的话。
-- **听得懂你怎么说：副语言理解再次刷新纪录，稳居 SOTA。** 它的耳朵是 [DuplexJev](https://github.com/adventists-ai/duplexjev/blob/main/README_CN.md) v2.0：11 个公开数据集 1,035 道同题 51.5 分，领先 Gemini 3.8 Flash（47.8）和 GPT-Realtime-2.1（35.6）；语调（71.3 → 91.9）、重音（90.7 → 96.0）、停顿（81.4 → 86.1）全面强于 v1。
-- **更会听。** Full-Duplex-Bench v1.0 93.8（v1 84.3）；你只说「嗯」「对」时误接话 10.9%（v1 34.5%）；你一打断它就停。
-- **第一天就能自己跑。** 一个 29B 模型听、想、说全包：满精度一张 80 GB 显卡，4 位版一张 32 GB 显卡，Mac 版跑在 Apple 芯片上。代码和权重 Apache-2.0，可商用。
-- **看得见它在想什么。** 思考流和声音一起实时推给你：在 `extra_body` 里设 `"thought_events": true`，就能收到 `thought.delta` / `thought.done` 事件。创空间侧边栏就是这样显示的。
-- **还看得见。** 给它一张图或打开摄像头，直接聊看到的东西，看图时照样边说边想。在同一个 WebSocket 上发 `input_image_buffer.append {image}`，或者随音频每秒带一帧 `video_frames`。
-- **任意音色，任意角色。** 3–10 秒参考音零样本克隆，换了音色打断、附和、思考流照常工作。创空间里可以直接选现成角色，也可以自己写。
-- **你的后端，它的声音。** 它自己调用你的工具（OpenAI Realtime function calling），工具在跑的时候它不冷场：Full-Duplex-Bench v3 工具调用 Pass@1 49%（v1 43%）。Live 模式可直接替换 OpenAI GPT-Live；接上我们的人格 harness，还有长期记忆和真正办事的后台。
-- 克隆、视觉、工具调用和 Live 模式今天在创空间和 API 上就能用，开源包本周更新。
+- 🏆 **语音推理 Big Bench Audio 97.3：开源全双工第一，超越 OpenAI 全系实时语音模型。** GPT-Realtime-2（High）96.6 · GPT-Realtime-2.1（High）95.8 · GPT-Live-1 90.1 · v2 之前开源全双工最好成绩 86.0 · 智子 v1 81.8。
+- 👂 **副语言理解 51.5：再次刷新 SOTA。** GPT-audio-1.5 40.9 · GPT-Realtime-2.1 35.6。语调 91.9，重音 96.0。
+- ⚡ 你说完到它开口 **0.49 秒**。你说「嗯」时抢话**少 3 倍**（34.5% → 10.9%）。被打断 **100%** 停下来听。
+- 🛠️ Full-Duplex-Bench v3 工具调用 Pass@1 **49%**（v1 43%）。Full-Duplex-Bench v1.0 **93.8**（v1 84.3）。
+- 💻 **29B，一张卡。** 满精度 80 GB · 4 位 32 GB · Apple 芯片 Mac（约 23 GB）。Apache-2.0。
 
 <p align="center">
-  <img src="docs/assets/v2/bba_zh.png" width="100%" alt="Big Bench Audio：Sophon-Realtime v2 与 OpenAI、Google 实时语音模型对比">
+  <img src="docs/assets/v2/bba_zh.png" width="100%" alt="Big Bench Audio：智子 v2 97.3，超越 OpenAI 全系实时语音模型">
 </p>
+<p align="center">
+  <img src="docs/assets/v2/paraling_zh.png" width="100%" alt="副语言理解：DuplexJev v2.0（智子 v2）51.5，GPT-audio-1.5 40.9，GPT-Realtime-2.1 35.6">
+</p>
+<p align="center">
+  <img src="docs/assets/v2/v1v2_zh.png" width="100%" alt="v1 到 v2：Full-Duplex-Bench 84.3 到 93.8，附和时抢话 34.5% 到 10.9%，工具调用 43% 到 49%，VoiceBench BBH 77.5 到 88.5">
+</p>
+
+## 它能做什么
+
+一个模型，整套语音能力。下面这些今天在[创空间](https://www.modelscope.cn/studios/AdventistsAI/Sophon-Realtime-v2)就能体验。
+
+| | | |
+|---|---|---|
+| 🧠 [**边说边想**](#边说边想) | 👂 [**听得出你怎么说**](#听得出你怎么说) | 👀 [**看得见**](#看得见) |
+| 🎙️ [**零样本克隆任意音色**](#零样本声音克隆) | 🛠️ [**调用你的工具 · Live 模式**](#live-模式兼容-openai-gpt-live) | 🎭 [**任意角色，还能微调**](#微调) |
+| 🌍 [**8 种语言**](#多语言) | 🔌 [**LiveKit · Pipecat · 酒馆**](#生态集成) | 📞 [**打电话给它：+1 650-547-4466**](#随时随地试用) |
+
+### 边说边想
+
+马上开口，同时一条平行的思考流在推理，指引说出口的每一句。思考流可以和声音一起推给你的应用：
+
+```python
+await ws.send(json.dumps({"type": "session.update", "session": {"extra_body": {"thought_events": True}}}))
+# 和音频一起收到：{"type": "thought.delta", "delta": "..."} … {"type": "thought.done"}
+```
+
+### 听得出你怎么说
+
+声音直接进模型，不经过转文字：语气、情绪、重读哪个词、停顿、笑声、叹气。副语言理解 51.5，SOTA。
+
+### 看得见
+
+给它一张图或打开摄像头，直接聊看到的东西，照样边说边想：
+
+```python
+await ws.send(json.dumps({"type": "input_image_buffer.append", "image": base64_jpeg}))
+# 摄像头：在 input_audio_buffer.append 里每秒带一帧 "video_frames": [base64_jpeg]
+```
+
+### 零样本声音克隆
+
+给智子几秒钟的录音，它就用这个声音和你实时对话。无需微调，无需重启，一张卡。现在就能在创空间用 v2 试：上传 3–10 秒的音频。自己部署时，智子家族每个版本都支持（v2 本周随开源包更新）。
+
+https://github.com/user-attachments/assets/74bd6096-b6fc-4433-a1d7-d3e967107193
+
+```bash
+pip install -U "sophon-realtime[trt]"
+sophon-realtime download --source modelscope
+cp alice.wav model/voices/                      # 3–10 秒，单人录音
+sophon-realtime serve                           # 然后设置 "voice": "alice"
+```
+
+新增、替换、删除声音都在下一次请求生效。克隆的声音照样能被打断、会附和、会笑；用一种语言的录音克隆的声音，也能说另一种语言。录音只留在你自己的服务器上（[详细说明](tag/README_CN.md)）。视频里还演示了 [Live 模式](live/README.md)：查天气、查新闻这类请求交给你自己的后端，智子一边继续聊，拿到结果后再说出来。
+
+**请只克隆自己的声音，或已获得声音主人许可的声音；不得用于冒充他人或欺诈。**
+
+<details>
+<summary>英文原版</summary>
+
+https://github.com/user-attachments/assets/7f0627b0-fae4-4633-b412-88cb24942ab8
+
+</details>
+
+### Live 模式（兼容 OpenAI GPT-Live）
+
+**v2 自己决定什么时候调用你的工具**，工具在跑时它不冷场：Full-Duplex-Bench v3 工具调用 Pass@1 **49%**（v1 43%）。工具调用和 Live 模式已经在我们的生产语音助手里跑着。
+
+**是什么。** Live 模式让智子当智能体的「嘴和耳朵」，真正干活的是你自己的系统。[`live/`](live/README_CN.md) 是一个小网关：对外说 OpenAI GPT-Live 协议，后面接 32B 的 Tag 或 Flash 引擎。按 GPT-Live 写的应用，只要换地址和 key 就能切到智子。同一个网关还提供 OpenAI Realtime 接口，给 LiveKit、Pipecat 智能体用。
+
+**怎么工作。**
+
+1. 智子照常听、判断什么时候轮到自己、接话。
+2. 遇到要查询或办事的请求（时间、天气、新闻、记忆、设备控制），它先说一句「我帮你查一下」，用 `session.delegation.created` 事件把任务交给**你的**后端。
+3. 后端处理期间，它继续陪用户聊，用户照样可以说话、打断。
+4. 后端用 `session.commentary.append` 回结果，智子用自己的话说出来；`session.thinking.append` 可以补充背景信息，不会被念出来。
+
+```
+你的应用（GPT-Live 客户端）──语音──▶ Live 网关 ──▶ 智子引擎（Tag / Flash）
+                           ◀──声音──┘      │
+你的后端 ◀── delegation.created ───────────┘
+         ──── commentary.append ──▶ 智子把结果说出来
+```
+
+也可以设 `SOPHON_LIVE_BACKEND` 指向一个 OpenAI 兼容的模型，由网关自己处理委派：智子负责通话，后台的大模型负责推理和调工具。后台用 DeepSeek V4 Pro 时，Big Bench Audio 从 81.2 升到约 83。
+
+**怎么试。** 先照常启动 32B 引擎，再在旁边启动网关（同一个 Python 环境，不用另外安装）：
+
+```bash
+cd sophon-realtime/tag && GPU=0 PORT=8000 bash start.sh                  # 或 flash/
+cd ../live && BUILD=tag PORT=8000 LIVE_PORT=8780 bash start_live.sh
+```
+
+- **浏览器：** 打开 `http://HOST:8780/`，对着麦克风问天气、问时间，就能看到委派卡片、演示后端的回答和协议事件日志。
+- **自动测试：** `python live_test.py --url ws://HOST:8780/v1/live/sessions` 会播放 14 条录好的问题（7 条应该委派、7 条不该委派），用模拟后端回答，打印每条是否委派和首包时间。单张 H100 上两个引擎 7 条查询都委派并答对；直接回答首包约 0.3–0.6 秒，委派时约 0.6–0.8 秒。
+- **接自己的客户端：** 连 `ws://HOST:8780/v1/live/sessions`（GPT-Live）或 `ws://HOST:8780/v1/realtime`（OpenAI Realtime，函数调用）。
+
+Live 模式要用 32B 版，4B 版暂不支持委派。协议覆盖范围、key、`say` 扩展、框架示例和已知局限见 [live/README_CN.md](live/README_CN.md)。
+
+### 任意角色
+
+创空间里有现成角色，也可以用提示词自己写，或者接我们的人格 harness：长期记忆，加上真正办事的后台。想让它完全变成你的？那就微调。
+
+### 微调
+
+可以用 [ms-swift](https://github.com/modelscope/ms-swift) 以 LoRA 方式调整大脑（人设、语气、领域知识、工具调用）：32B 用一张 80 GB 显卡，4B 用一张 24 GB 显卡（训练约占 12 GB，CPU 上合并）；声音、声音标签和接话能力都会保留。详见 [finetune/](finetune/README_CN.md)。
+
+### 多语言
+
+用你自己的语言和它聊。智子实时语音会用你说的语言回答。
+
+| 语言 | 状态 |
+|---|---|
+| 中文、英文 | 完整支持 |
+| 意大利语、德语、西班牙语、法语、葡萄牙语 | 可直接对话：发音清晰，基础问答正确率 80%–92%，多轮对话接近英语水平 |
+| 日语 | 日常对话可用：Flash 版（32B、4B）和 4B-E2E |
+| 俄语 | Flash 版可用 |
+| 韩语等 | 即将支持 |
+
+<sub>内部测试，2026 年 11 月：15 种语言各 20 道口语问题，另用 Omnilingua-AudioMC 测了 8 种语言的多轮对话（不含葡萄牙语）。2026 年 12 月日语复测：每个版本 90 道口语问题。日语是我们重点投入的语言，后续版本会持续加强。</sub>
+
+### 生态集成
+
+- **[LiveKit Agents 和 Pipecat](docs/frameworks_CN.md)**：把 Sophon-Realtime 作为智能体的实时模型，Realtime 模式（`livekit-plugins-sophon`，或 Pipecat 的 OpenAI Realtime 服务）和 Live 模式（GPT-Live 客户端委派）都可以。实测框架只多约 0.05 秒。
+- **[酒馆 SillyTavern](https://github.com/adventists-ai/sophon-sillytavern)**：和角色全双工语音通话。在酒馆 → 扩展 → 安装扩展里安装，连接自己的 Sophon-Realtime 服务器或 API。
+
+### 随时随地试用
+
+- **浏览器：**[创空间](https://www.modelscope.cn/studios/AdventistsAI/Sophon-Realtime-v2)，不用显卡，不用注册（HF 上也有 [Space](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime-v2)）。
+- **电话：**+1 650-547-4466，由 v2 接听。
+- **API：**[api.adventists.cn/console](https://api.adventists.cn/console/)，OpenAI Realtime 事件格式，送 3 小时。
+
+<sub>视觉、音色克隆、工具调用和 Live 模式本周随 v2 开源包更新。</sub>
 
 ## 最新进展
 
@@ -157,26 +284,17 @@ python live.py --lang zh     # 中文；不加 --lang 是英文；戴耳机加 -
 
 <sub>均为自测，一张 H100，思考和声音同卡。Big Bench Audio：题目按实时语速念给模型，由模型自己决定何时开口，说出口的回答转写后由 GPT-4.1 判分，1,000 题全量跑三遍取平均；其他模型的分数取自 Artificial Analysis 语音对语音榜单。副语言：每个模型用相同的提示词和选项轮换。Full-Duplex-Bench：官方脚本和时间窗规则。</sub>
 
-## 已知不足
+<details><summary>关于 v2 的说明</summary>
 
 - 说结论前有时会先垫一句（「等一下，我确认一下」），等思考跑完。
-- 长问题中间有停顿时，它可能在你说完前就开口；你接着说，它会停下，把两段合成一轮。
-- 英文最强，中文表现良好；其他语言在 v2 上的测试比 v1 少。
-- Mac 版一句一句地说，还不是逐字流式。
-- v2 暂不支持工具调用和 Live 模式；需要的话请用下面的 v1 32B 版本。
+- 长问题中间有停顿时，它可能提前开口；你接着说，它会把两段合成一轮。
+- v2 以中英文为主。Mac 版一句一句地说。
 
-## 智子实时语音 v1 系列
+</details>
 
-v1 仍然可用、仍然好用：会笑会叹气的 **Tag** 声音、一张卡 40 路的 **Flash**、开口最快的 **E2E**，24 GB 显卡或 16 GB Mac 就能跑的 4B 版，零样本声音克隆，带工具调用的 Live 模式，LiveKit / Pipecat / 酒馆集成，ms-swift 微调，还有电话体验（+1 650-547-4466）。
+## 智子家族的其他成员：Tag、Flash、E2E、4B
 
-### v1 能做什么
-
-- **用你的语言聊**：中文、英文，以及意大利语、德语、西班牙语、法语、葡萄牙语和日语。[多语言](#多语言)
-- **接上你自己的后端**：你的系统去查资料、办事时，它继续陪用户聊，拿到结果再说出来；可直接替换 OpenAI GPT-Live。[Live 模式](#live-模式兼容-openai-gpt-live)
-- **换成任何声音**：几秒钟录音，不用训练。[声音克隆](#零样本声音克隆)
-- **放进你的智能体**：LiveKit、Pipecat、SillyTavern，或任何 OpenAI Realtime 客户端。[生态集成](#生态集成)
-- **调成你自己的**：一张显卡微调人设、语气和知识。[微调](#微调)
-- **不用安装就能试**：[浏览器里](https://www.modelscope.cn/studios/AdventistsAI/Sophon-Realtime)直接聊、打电话 +1 650-547-4466，或用[在线 API](https://api.adventists.cn/console/)。
+智子家族的其他版本：会笑会叹气的 **Tag** 声音、一张卡 40 路的 **Flash**、开口最快的 **E2E**，以及 24 GB 显卡或 16 GB Mac 就能跑的 4B 版。
 
 <details>
 <summary><b>v1 演示、亮点和成绩图</b></summary>
@@ -234,87 +352,7 @@ https://github.com/user-attachments/assets/4d6c74f5-3bbf-4dc2-8b11-f90ff85de4a2
 </details>
 
 <details>
-<summary><b>v1 使用指南：多语言、Live 模式、声音克隆、生态集成、微调、快速上手、版本</b></summary>
-
-### 多语言
-
-用你自己的语言和它聊。智子实时语音会用你说的语言回答。
-
-| 语言 | 状态 |
-|---|---|
-| 中文、英文 | 完整支持 |
-| 意大利语、德语、西班牙语、法语、葡萄牙语 | 可直接对话：发音清晰，基础问答正确率 80%–92%，多轮对话接近英语水平 |
-| 日语 | 日常对话可用：Flash 版（32B、4B）和 4B-E2E |
-| 俄语 | Flash 版可用 |
-| 韩语等 | 即将支持 |
-
-<sub>内部测试，2026 年 11 月：15 种语言各 20 道口语问题，另用 Omnilingua-AudioMC 测了 8 种语言的多轮对话（不含葡萄牙语）。2026 年 12 月日语复测：每个版本 90 道口语问题。日语是我们重点投入的语言，后续版本会持续加强。</sub>
-
-### Live 模式（兼容 OpenAI GPT-Live）
-
-**是什么。** Live 模式让智子当智能体的「嘴和耳朵」，真正干活的是你自己的系统。[`live/`](live/README_CN.md) 是一个小网关：对外说 OpenAI GPT-Live 协议，后面接 32B 的 Tag 或 Flash 引擎。按 GPT-Live 写的应用，只要换地址和 key 就能切到智子。同一个网关还提供 OpenAI Realtime 接口，给 LiveKit、Pipecat 智能体用。
-
-**怎么工作。**
-
-1. 智子照常听、判断什么时候轮到自己、接话。
-2. 遇到要查询或办事的请求（时间、天气、新闻、记忆、设备控制），它先说一句「我帮你查一下」，用 `session.delegation.created` 事件把任务交给**你的**后端。
-3. 后端处理期间，它继续陪用户聊，用户照样可以说话、打断。
-4. 后端用 `session.commentary.append` 回结果，智子用自己的话说出来；`session.thinking.append` 可以补充背景信息，不会被念出来。
-
-```
-你的应用（GPT-Live 客户端）──语音──▶ Live 网关 ──▶ 智子引擎（Tag / Flash）
-                           ◀──声音──┘      │
-你的后端 ◀── delegation.created ───────────┘
-         ──── commentary.append ──▶ 智子把结果说出来
-```
-
-也可以设 `SOPHON_LIVE_BACKEND` 指向一个 OpenAI 兼容的模型，由网关自己处理委派：智子负责通话，后台的大模型负责推理和调工具。后台用 DeepSeek V4 Pro 时，Big Bench Audio 从 81.2 升到约 83。
-
-**怎么试。** 先照常启动 32B 引擎，再在旁边启动网关（同一个 Python 环境，不用另外安装）：
-
-```bash
-cd sophon-realtime/tag && GPU=0 PORT=8000 bash start.sh                  # 或 flash/
-cd ../live && BUILD=tag PORT=8000 LIVE_PORT=8780 bash start_live.sh
-```
-
-- **浏览器：** 打开 `http://HOST:8780/`，对着麦克风问天气、问时间，就能看到委派卡片、演示后端的回答和协议事件日志。
-- **自动测试：** `python live_test.py --url ws://HOST:8780/v1/live/sessions` 会播放 14 条录好的问题（7 条应该委派、7 条不该委派），用模拟后端回答，打印每条是否委派和首包时间。单张 H100 上两个引擎 7 条查询都委派并答对；直接回答首包约 0.3–0.6 秒，委派时约 0.6–0.8 秒。
-- **接自己的客户端：** 连 `ws://HOST:8780/v1/live/sessions`（GPT-Live）或 `ws://HOST:8780/v1/realtime`（OpenAI Realtime，函数调用）。
-
-Live 模式要用 32B 版，4B 版暂不支持委派。协议覆盖范围、key、`say` 扩展、框架示例和已知局限见 [live/README_CN.md](live/README_CN.md)。
-
-### 零样本声音克隆
-
-给智子几秒钟的录音，它就用这个声音和你实时对话。无需微调，无需重启，一张卡。Tag 版和 Flash 版均已支持，E2E 版 1.3.0 起也支持。
-
-https://github.com/user-attachments/assets/74bd6096-b6fc-4433-a1d7-d3e967107193
-
-```bash
-pip install -U "sophon-realtime[trt]"
-sophon-realtime download --source modelscope
-cp alice.wav model/voices/                      # 3–10 秒，单人录音
-sophon-realtime serve                           # 然后设置 "voice": "alice"
-```
-
-新增、替换、删除声音都在下一次请求生效。克隆的声音照样能被打断、会附和、会笑；用一种语言的录音克隆的声音，也能说另一种语言。录音只留在你自己的服务器上（[详细说明](tag/README_CN.md)）。视频里还演示了 [Live 模式](live/README.md)：查天气、查新闻这类请求交给你自己的后端，智子一边继续聊，拿到结果后再说出来。
-
-**请只克隆自己的声音，或已获得声音主人许可的声音；不得用于冒充他人或欺诈。**
-
-<details>
-<summary>英文原版</summary>
-
-https://github.com/user-attachments/assets/7f0627b0-fae4-4633-b412-88cb24942ab8
-
-</details>
-
-### 生态集成
-
-- **[LiveKit Agents 和 Pipecat](docs/frameworks_CN.md)**：把 Sophon-Realtime 作为智能体的实时模型，Realtime 模式（`livekit-plugins-sophon`，或 Pipecat 的 OpenAI Realtime 服务）和 Live 模式（GPT-Live 客户端委派）都可以。实测框架只多约 0.05 秒。
-- **[酒馆 SillyTavern](https://github.com/adventists-ai/sophon-sillytavern)**：和角色全双工语音通话。在酒馆 → 扩展 → 安装扩展里安装，连接自己的 Sophon-Realtime 服务器或 API。
-
-### 微调
-
-可以用 [ms-swift](https://github.com/modelscope/ms-swift) 以 LoRA 方式调整大脑（人设、语气、领域知识、工具调用）：32B 用一张 80 GB 显卡，4B 用一张 24 GB 显卡（训练约占 12 GB，CPU 上合并）；声音、声音标签和接话能力都会保留。详见 [finetune/](finetune/README_CN.md)。
+<summary><b>快速上手和版本：Tag、Flash、E2E、4B</b></summary>
 
 ### 快速上手（v1）
 
