@@ -45,10 +45,10 @@
 - 💻 **29B，一张卡。** 满精度 80 GB · 4 位 32 GB · Apple 芯片 Mac（约 23 GB）。Apache-2.0。
 
 <p align="center">
-  <img src="docs/assets/v2/hand/bba_zh.png" width="100%" alt="Big Bench Audio：智子 v2 97.3，超越 OpenAI 全系实时语音模型">
+  <img src="docs/assets/v2/bba_zh.png" width="100%" alt="Big Bench Audio：智子 v2 97.3，超越 OpenAI 全系实时语音模型">
 </p>
 <p align="center">
-  <img src="docs/assets/v2/hand/v1v2_zh.png" width="100%" alt="v1 到 v2：Full-Duplex-Bench 84.3 到 93.8，附和时抢话 34.5% 到 10.9%，工具调用 43% 到 49%，VoiceBench BBH 77.5 到 88.5">
+  <img src="docs/assets/v2/v1v2_zh.png" width="100%" alt="v1 到 v2：Full-Duplex-Bench 84.3 到 93.8，附和时抢话 34.5% 到 10.9%，工具调用 43% 到 49%，VoiceBench BBH 77.5 到 88.5">
 </p>
 
 ## 成绩
@@ -102,7 +102,7 @@ await ws.send(json.dumps({"type": "session.update", "session": {"extra_body": {"
 声音直接进模型，不经过转文字：语气、情绪、重读哪个词、停顿、笑声、叹气。副语言理解 51.5，SOTA。
 
 <p align="center">
-  <img src="docs/assets/v2/hand/paraling_zh.png" width="100%" alt="副语言理解：DuplexJev v2.0（智子 v2）51.5，GPT-audio-1.5 40.9，GPT-Realtime-2.1 35.6">
+  <img src="docs/assets/v2/paraling_zh.png" width="100%" alt="副语言理解：DuplexJev v2.0（智子 v2）51.5，GPT-audio-1.5 40.9，GPT-Realtime-2.1 35.6">
 </p>
 
 ### 看得见
@@ -266,7 +266,7 @@ Live 模式要用 32B 版，4B 版暂不支持委派。协议覆盖范围、key�
 
 ### 一个大脑，三个角色
 
-![一个大脑，三个角色](docs/assets/v2/hand/arch_zh.png)
+![一个大脑，三个角色](docs/assets/v2/how/arch_zh.png)
 
 - **话轮判断。** 不靠静音检测。模型自己听你的声音，判断你是说完了、还在说、只是附和还是在犹豫；它说话时也在听，分得清你是打断还是只说了一声「嗯」。
 - **思考流。** 直接从音频推理，不经过转文字。你一停顿就开始想，不等话轮确认。闲聊想得短，逻辑题想得长。
@@ -275,29 +275,29 @@ Live 模式要用 32B 版，4B 版暂不支持委派。协议覆盖范围、key�
 
 ### 一次回答是怎么发生的
 
-![一次回答是怎么发生的](docs/assets/v2/hand/timeline_zh.png)
+![一次回答是怎么发生的](docs/assets/v2/how/timeline_zh.png)
 
 让两条流同时跑不难，难的是让它们配合。直接并排跑，说话流会在思考到达前就下结论：Big Bench Audio 只有 87%，而同一份权重先想完再说是 97.5%。五条规则补上了这个差距：停顿就开始想；从不等着开口；只说已经想到的；想到了才下结论；只按听到的声音判分。
 
 ### 流速控制
 
-![流速控制](docs/assets/v2/hand/pacing_zh.png)
+![流速控制](docs/assets/v2/how/pacing_zh.png)
 
 语言模型写一句十个词的话只要零点几秒，嗓音说出来却要三四秒。所以只有当剩余待播的声音不到 1.2 秒时，才写下一句。写作速度被压到说话的速度，整段回复的时长都成了思考时间：92% 的回复，在写最后一句之前已经看到完整的思考。
 
 ### 同一个模型，五种回答方式
 
-![同模型对照实验](docs/assets/v2/hand/controlled_zh.png)
+![同模型对照实验](docs/assets/v2/how/controlled_zh.png)
 
 同一份权重、同一张 GPU、同一套 1,000 道题，只改回答方式。不思考、直接回答只有 52.7%。边说边想但不管什么时候下结论，11.6% 的回复会改口；v2 只有 2.2%。和「先想完再说」比，准确率的差别在统计上不显著，但用户 1.2 秒就能听到声音，而不是沉默 5.6 秒。
 
 ### 我们走过的路
 
-![研发演进](docs/assets/v2/hand/road_zh.png)
+![研发演进](docs/assets/v2/how/road_zh.png)
 
 ### 微调建议
 
-![微调建议](docs/assets/v2/hand/finetune_zh.png)
+![微调建议](docs/assets/v2/how/finetune_zh.png)
 
 自己微调时，每条样本的思考要和答案一致，并且要混入整个系统在推理题上的逐句轨迹作为回放数据。答案和思考矛盾的样本，会教说话流忽略思考。
 
