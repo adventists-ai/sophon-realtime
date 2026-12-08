@@ -45,10 +45,10 @@ A live podcast-style interview: eight questions, answered as they come. The purp
 - 💻 **29B on one GPU.** 80 GB full precision · 32 GB 4-bit · Apple-silicon Mac (~23 GB). Apache-2.0.
 
 <p align="center">
-  <img src="docs/assets/v2/bba_en.png" width="100%" alt="Big Bench Audio: Sophon-Realtime v2 97.3, ahead of every OpenAI realtime voice model">
+  <img src="docs/assets/v2/hand/bba_en.png" width="100%" alt="Big Bench Audio: Sophon-Realtime v2 97.3, ahead of every OpenAI realtime voice model">
 </p>
 <p align="center">
-  <img src="docs/assets/v2/v1v2_en.png" width="100%" alt="v1 to v2: Full-Duplex-Bench 84.3 to 93.8, mm-hm cut-ins 34.5% to 10.9%, tool calling 43% to 49%, VoiceBench BBH 77.5 to 88.5">
+  <img src="docs/assets/v2/hand/v1v2_en.png" width="100%" alt="v1 to v2: Full-Duplex-Bench 84.3 to 93.8, mm-hm cut-ins 34.5% to 10.9%, tool calling 43% to 49%, VoiceBench BBH 77.5 to 88.5">
 </p>
 
 ## Benchmarks
@@ -102,7 +102,7 @@ await ws.send(json.dumps({"type": "session.update", "session": {"extra_body": {"
 Audio goes straight into the model, no speech-to-text step: tone, emotion, which word you stress, pauses, laughs, sighs. Paralinguistic understanding 51.5, state of the art.
 
 <p align="center">
-  <img src="docs/assets/v2/paraling_en.png" width="100%" alt="Paralinguistic understanding: DuplexJev v2.0 (Sophon v2) 51.5, GPT-audio-1.5 40.9, GPT-Realtime-2.1 35.6">
+  <img src="docs/assets/v2/hand/paraling_en.png" width="100%" alt="Paralinguistic understanding: DuplexJev v2.0 (Sophon v2) 51.5, GPT-audio-1.5 40.9, GPT-Realtime-2.1 35.6">
 </p>
 
 ### Sees
@@ -267,7 +267,7 @@ One 27B model listens, decides when you have finished, thinks and speaks. The sp
 
 ### One brain, three roles
 
-![One brain, three roles](docs/assets/v2/how/arch_en.png)
+![One brain, three roles](docs/assets/v2/hand/arch_en.png)
 
 - **Turn judge.** No voice-activity detector decides when you are done. The model itself classifies your audio as finished, still talking, back-channel or hesitating, and keeps listening while it talks, so it tells a barge-in from an "mm-hm".
 - **Thinking stream.** Reasons straight from the audio (no ASR), starting at your pause, before the turn is confirmed. Small talk gets a short thought; a logic puzzle gets a long one.
@@ -276,29 +276,29 @@ One 27B model listens, decides when you have finished, thinks and speaks. The sp
 
 ### One reply, step by step
 
-![One reply, step by step](docs/assets/v2/how/timeline_en.png)
+![One reply, step by step](docs/assets/v2/hand/timeline_en.png)
 
 Running the two streams side by side is easy; making them cooperate is the hard part. Side by side, the speaker commits before the reasoning has arrived: 87% on Big Bench Audio, against 97.5% for the same weights when they think first. Five rules close the gap: think from the pause, never wait to start speaking, speak from what has arrived, commit only after thinking, and judge only what is heard.
 
 ### Pacing
 
-![Pacing](docs/assets/v2/how/pacing_en.png)
+![Pacing](docs/assets/v2/hand/pacing_en.png)
 
 A language model writes a ten-word clause in a fraction of a second; the voice needs three to four seconds to say it. So the next clause is written only when less than 1.2 s of audio is left to play. Writing is held to the speed of speech, and the whole reply becomes thinking time: in 92% of replies the speaker had seen the complete reasoning before its final clause.
 
 ### Same model, five ways to answer
 
-![Controlled comparison](docs/assets/v2/how/controlled_en.png)
+![Controlled comparison](docs/assets/v2/hand/controlled_en.png)
 
 Same weights, same GPU, same 1,000 questions; only the answering strategy changes. Answering directly scores 52.7%. Thinking while speaking without a commitment policy retracts an answer in 11.6% of replies; v2 retracts in 2.2%. Against think-first answering the accuracy difference is not statistically significant, but the user hears v2 after 1.2 s instead of 5.6 s of silence.
 
 ### How we got here
 
-![How we got here](docs/assets/v2/how/road_en.png)
+![How we got here](docs/assets/v2/hand/road_en.png)
 
 ### Fine-tuning notes
 
-![Fine-tuning notes](docs/assets/v2/how/finetune_en.png)
+![Fine-tuning notes](docs/assets/v2/hand/finetune_en.png)
 
 If you adapt the model, keep each training sample's reasoning consistent with its answer, and mix in trajectories of the whole system on reasoning questions as replay. Samples whose answer contradicts their reasoning teach the speaker to ignore the reasoning.
 
