@@ -1,35 +1,187 @@
 <p align="center">
-  <img src="docs/assets/banner_v1_en.png" alt="Sophon-Realtime v1: hears your tone, speaks with one" width="880">
+  <img src="docs/assets/banner_v2_en.png" alt="Sophon-Realtime v2: the open voice model that thinks while it talks" width="880">
 </p>
 
 <p align="center">
   <b>English</b> &nbsp;|&nbsp; <a href="README_CN.md">中文</a>
 </p>
 
-<h1 align="center">Hears your tone. Speaks with one.</h1>
+<h1 align="center">Thinks while it talks.</h1>
 
 <p align="center">
-  <b>Sophon-Realtime v1 is an open full-duplex voice model family: it listens while you talk, hears <i>how</i> you say things, and answers with a voice that laughs, sighs and breathes when the moment calls for it.</b>
+  <b>Sophon-Realtime v2 is an open full-duplex voice model. It starts talking half a second after you stop, while a parallel thinking stream keeps reasoning and steers every sentence. 29B, one GPU, Apache-2.0.</b>
 </p>
 
 <p align="center">
-  <b>Start with the 4B:</b> it runs on one 24 GB GPU or a 16 GB Mac, leads open models on turn-taking, and you can fine-tune it.<br>
-  <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-4B-Flash">Sophon-Realtime-4B-Flash</a> · <a href="finetune/README.md#7-4b-builds-sophon-realtime-4b-tag---flash---e2e">fine-tuning guide</a> · <a href="https://huggingface.co/spaces/adventists-ai/Sophon-Realtime">try it in your browser</a>
+  <a href="https://huggingface.co/spaces/adventists-ai/Sophon-Realtime-v2"><b>Try it in your browser</b></a> (watch its thinking live) ·
+  <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B">Weights</a> ·
+  <a href="#quick-start">Run it yourself</a>
 </p>
 
 <p align="center">
-  <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-4B-Flash"><img src="https://img.shields.io/badge/%F0%9F%A4%97%204B%20Flash-Hugging%20Face-yellow" alt="4B Flash on Hugging Face"></a>
-  <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-v1"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Tag-Hugging%20Face-yellow" alt="Tag on Hugging Face"></a>
-  <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-32B-Flash"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Flash-Hugging%20Face-yellow" alt="Flash on Hugging Face"></a>
-  <a href="https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-32B-Tag"><img src="https://img.shields.io/badge/Tag-ModelScope-624aff" alt="Tag on ModelScope"></a>
-  <a href="https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-32B-Flash"><img src="https://img.shields.io/badge/Flash-ModelScope-624aff" alt="Flash on ModelScope"></a>
-  <a href="https://huggingface.co/spaces/adventists-ai/Sophon-Realtime"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Try%20it-Hugging%20Face%20Spaces-22D3A6" alt="Try it on Hugging Face Spaces"></a>
-  <a href="https://www.modelscope.ai/studios/AdventistsAI/Sophon-Realtime"><img src="https://img.shields.io/badge/Try%20it-ModelScope-22D3A6" alt="Try it on ModelScope"></a>
-  <a href="tel:+16505474466"><img src="https://img.shields.io/badge/%F0%9F%93%9E%20Call%20it-%2B1%20650--547--4466-22D3A6" alt="Call it: +1 650-547-4466"></a>
+  <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20v2--29B-Hugging%20Face-yellow" alt="v2-29B on Hugging Face"></a>
+  <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B-4bit"><img src="https://img.shields.io/badge/%F0%9F%A4%97%204bit-Hugging%20Face-yellow" alt="v2-29B-4bit on Hugging Face"></a>
+  <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B-MLX"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Mac%20(MLX)-Hugging%20Face-yellow" alt="v2-29B-MLX on Hugging Face"></a>
+  <a href="https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-v2-29B"><img src="https://img.shields.io/badge/v2--29B-ModelScope-624aff" alt="v2-29B on ModelScope"></a>
+  <a href="https://huggingface.co/spaces/adventists-ai/Sophon-Realtime-v2"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Try%20it-Hugging%20Face%20Spaces-22D3A6" alt="Try it on Hugging Face Spaces"></a>
+  <a href="https://www.modelscope.cn/studios/AdventistsAI/Sophon-Realtime-v2"><img src="https://img.shields.io/badge/Try%20it-ModelScope-22D3A6" alt="Try it on ModelScope"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0"></a>
 </p>
 
 ## Demo
+
+A live podcast-style interview: eight questions, answered as they come. The purple lane at the bottom is the thinking stream, shown at the moment it happened; the orange lane is the voice.
+
+<p align="center">
+  <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B/resolve/main/assets/Sophon-Realtime-v2_demo_en.mp4"><img src="docs/assets/v2/demo_poster_en.png" width="820" alt="Watch the Sophon-Realtime v2 demo (3 min)"></a>
+</p>
+
+## Highlights
+
+- **Thinks while it talks.** You stop, it starts talking within about half a second. A parallel thinking stream keeps reasoning, and what it works out steers the next sentence, the way a person's thoughts guide their words. When the speaker is about to state a number or a conclusion the thinking has not reached yet, it waits for it, so it does not blurt out an answer and correct itself later.
+- **97.3 on Big Bench Audio: ahead of every OpenAI realtime voice model.** GPT-Realtime-2 (High) 96.6, GPT-Realtime-2.1 (High) 95.8, Gemini 3.8 Live 91.7, GPT-Live-1 90.1, Sophon-Realtime v1 81.8. The questions are read to it at real-time speed, and only what it actually says is graded.
+- **It hears how you say it: state of the art in paralinguistics, again.** Its ears are [DuplexJev](https://github.com/adventists-ai/duplexjev) v2.0: 51.5 on 1,035 questions from 11 public datasets, ahead of Gemini 3.8 Flash (47.8) and GPT-Realtime-2.1 (35.6). Much stronger than v1 on intonation (71.3 → 91.9), word stress (90.7 → 96.0) and pauses (81.4 → 86.1).
+- **A better listener.** Full-Duplex-Bench v1.0 93.8 (v1: 84.3). When you just say "mm-hm", it takes over 10.9% of the time (v1: 34.5%), and it stops for every interruption.
+- **Yours to run, from day one.** One 29B model hears, thinks and talks. Full precision on one 80 GB GPU, a 4-bit build for one 32 GB GPU, and a Mac build for Apple silicon. Apache-2.0 code and weights, free for commercial use.
+- **Watch it think.** The thinking stream comes to you live next to the voice: set `"thought_events": true` in `extra_body` and you get `thought.delta` / `thought.done` events. The Space shows it in a side panel.
+- **It sees, too.** Show it a picture or turn on the camera and talk about what it sees; thinking while talking works the same with images. Send `input_image_buffer.append {image}` on the same WebSocket, or about one camera frame per second as `video_frames` with the audio.
+- **Any voice, any character.** Zero-shot voice cloning from a 3–10 s clip; barge-in, back-channels and the thinking stream all keep working in the cloned voice. Pick a ready-made character in the Space or write your own.
+- **Your backend, its voice.** It calls your tools itself (OpenAI Realtime function calling) and keeps talking while they run: Full-Duplex-Bench v3 tool calling Pass@1 49% (v1: 43%). Live mode is a drop-in for OpenAI GPT-Live, and our persona harness adds long-term memory and a back office that does the real work.
+- Cloning, vision, tools and Live mode run in the Space and the API today; the open package gets them in this week's update.
+
+<p align="center">
+  <img src="docs/assets/v2/bba_en.png" width="100%" alt="Big Bench Audio: Sophon-Realtime v2 against OpenAI and Google realtime voice models">
+</p>
+
+## News
+
+- **2026-12-08 · Sophon-Realtime v2:** thinks while it talks, 97.3 on Big Bench Audio, one GPU. [Try it](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime-v2)
+- **2026-12-01 · Same exam, four open models:** the 4B leads Haru-4B, PersonaPlex-7B and Moshi on every test. [Results](bench/compare_4b/README.md)
+- **2026-11-30 · LiveKit and Pipecat:** use Sophon as your agent's voice, about 0.05 s added. [Guide](docs/frameworks.md)
+- **2026-11-29 · Fine-tune the 4B** on one GPU (~12 GB). [Guide](finetune/README.md#7-4b-builds-sophon-realtime-4b-tag---flash---e2e)
+- **2026-11-24 · Try it in your browser**, no GPU, no sign-up. [Hugging Face Space](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime)
+
+<details><summary>Older news</summary>
+
+- **2026-11-30 · Call it:** +1 650-547-4466, just dial and talk (v1).
+- **2026-11-19 · SillyTavern plugin:** call your character in real time. [sophon-sillytavern](https://github.com/adventists-ai/sophon-sillytavern)
+- **2026-11-18 · v1.5:** the 4B on a 24 GB GPU (4-bit) or a 16 GB Mac. [Details](#smaller-machines)
+- **2026-11-16 · v1.4: Sophon-Realtime 4B**, Tag, Flash and E2E on one consumer GPU. [Details](#4b-builds)
+- **2026-11-14 · Hosted API**, OpenAI Realtime compatible, 3 free hours. [Console](https://api.adventists.ai/console/)
+- **2026-11-13 · Mac:** runs locally on Apple silicon with MLX. [mac/](mac/README.md)
+- **2026-11-13 · v1.2:** long replies spoken to the end; Flash-4bit for one 32 GB GPU. [Release notes](https://github.com/adventists-ai/sophon-realtime/releases/tag/v1.2.0)
+- **2026-11-11 · v1.1: zero-shot voice cloning** from a few seconds of audio. [Demo](#zero-shot-voice-cloning)
+- **2026-11-11 · E2E** becomes a full build on one GPU, first audio in about 0.25 s. [Details](#e2e)
+- **2026-11-09 · Online demo and Live mode** (OpenAI GPT-Live compatible). [Live mode](#live-mode-openai-gpt-live-compatible)
+- **2026-11-08 · v1.0:** first open-source release of Tag, Flash and E2E.
+
+</details>
+
+Every release, including fixes: [CHANGELOG](CHANGELOG.md) · [GitHub Releases](https://github.com/adventists-ai/sophon-realtime/releases)
+
+## How it works
+
+```
+            you speak ──▶ one 27B speech-LLM (hears audio directly, no ASR)
+                                   │
+                ┌──────────────────┴──────────────────┐
+         thinking stream                        speaking stream
+   reasons step by step, in the            starts ~0.5 s after you stop;
+   background, as long as it needs   ──▶   before each clause it reads the
+                                           latest thought; holds a number or
+                                           a conclusion until the thought has it
+                                                      │ text, character by character
+                                                      ▼
+                                     Sophon-TTS-Flash (1.7B) ──▶ voice
+```
+
+- **One brain, two streams.** Thinking and speaking come from the same weights, trained to stay in step. It is not a small model talking while a big one thinks.
+- **Depth follows the question.** Small talk gets an answer right away; a logic puzzle gets a longer thought, and the user does not wait for it.
+- **Listens all the time.** At every pause the same model decides in one token whether you have finished, are still talking, or are just saying "mm-hm". When you cut in, it stops and keeps only what you actually heard.
+- **Speaks in one breath.** Text flows into the voice model character by character, so a reply is one continuous utterance instead of sentences glued together.
+
+Serving: the brain runs on plain vLLM, the voice on vLLM-Omni, and a small gateway orchestrates both behind an OpenAI-Realtime-style WebSocket. One command starts all three.
+
+## Quick start
+
+**No GPU?** Talk to it in the [Hugging Face Space](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime-v2) or on [ModelScope](https://www.modelscope.cn/studios/AdventistsAI/Sophon-Realtime-v2), or use the hosted API: sign up at [api.adventists.ai/console](https://api.adventists.ai/console/), then connect to `wss://api.adventists.ai/sophon/v1/realtime?model=sophon-realtime-v2` (OpenAI Realtime events).
+
+**One 80 GB GPU** (Linux, Python 3.12):
+
+```bash
+hf download adventists-ai/Sophon-Realtime-v2-29B --local-dir Sophon-Realtime-v2-29B
+#   or: modelscope download --model AdventistsAI/Sophon-Realtime-v2-29B --local_dir Sophon-Realtime-v2-29B
+cd Sophon-Realtime-v2-29B
+uv venv --python 3.12 venv && source venv/bin/activate
+uv pip install vllm==0.30.0 --torch-backend=auto
+uv pip install vllm-omni==0.30.0
+uv pip install duplexjev-vllm==0.5.1 aiohttp numpy
+./serve.sh --gpu 0 --port 8000
+```
+
+When it prints `Sophon-Realtime v2 is ready: ws://0.0.0.0:8000/v1/realtime`, connect any OpenAI-Realtime-style client, or run `python client_example.py question.wav`. Start-up takes 3–5 minutes and warms up on its own. `--tts-gpu 1` puts the voice on a second GPU for faster first audio.
+
+**One 32 GB GPU:** the same steps with `Sophon-Realtime-v2-29B-4bit`. `serve.sh` sees the 4-bit weights and picks small-memory settings (about 27 GB in use).
+
+**Mac** (Apple silicon, about 23 GB of memory; its own MLX engine):
+
+```bash
+hf download adventists-ai/Sophon-Realtime-v2-29B-MLX --local-dir sophon-v2-mlx
+cd sophon-v2-mlx
+uv venv --python 3.12 venv && source venv/bin/activate
+uv pip install mlx==0.32.5 mlx-lm==0.32.2 mlx-audio==0.6.9 mlx-whisper transformers soundfile numpy scipy sounddevice livekit
+python live.py              # English; --lang zh for Chinese; add --no-aec with headphones
+```
+
+## Builds
+
+| build | runs on | first audio | notes |
+|---|---|---|---|
+| [**Sophon-Realtime-v2-29B**](https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B) | one 80 GB GPU | about 0.5 s | full precision, the numbers above |
+| [**Sophon-Realtime-v2-29B-4bit**](https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B-4bit) | one 32 GB GPU | about 1 s | 4-bit brain and voice |
+| [**Sophon-Realtime-v2-29B-MLX**](https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B-MLX) | Apple-silicon Mac, ~23 GB | about 1 s | own MLX engine; full duplex with barge-in and echo cancellation |
+
+All three on [ModelScope](https://www.modelscope.cn/collections/AdventistsAI/Sophon-Realtime) too, under the same names.
+
+## Benchmarks
+
+| | v1 | **v2** |
+|---|---:|---:|
+| Big Bench Audio (spoken answers) | 81.8 | **97.3** |
+| Paralinguistic understanding, 11 public datasets | 50.2 | **51.5** |
+| Full-Duplex-Bench v1.0, mean of four tasks | 84.3 | **93.8** |
+| Takes over when you only say "mm-hm" | 34.5% | **10.9%** |
+| Stops and responds when interrupted | 97.5% | **100%** |
+| VoiceBench BBH / MMSU / OpenBookQA | 77.5 / 74.4 / 92.1 | **88.5 / 82.3 / 93.6** |
+| You stop → it starts talking (median, one H100) | — | **0.49 s** |
+
+<sub>Self-run on one H100 with thinking and voice on the same GPU. Big Bench Audio: questions streamed in real time, the model decides when to talk, the spoken reply is transcribed and judged by GPT-4.1; mean of three full 1,000-question runs. Other models' Big Bench Audio scores from the Artificial Analysis speech-to-speech leaderboard. Paralinguistics: same prompts and option rotation for every model. Full-Duplex-Bench: official scripts and window rule.</sub>
+
+## Known limits
+
+- Before a conclusion it sometimes says a short filler ("Hold on, let me check that") while the thought finishes.
+- On long questions with pauses it can start answering before you are done; keep talking and it stops and folds both parts into one turn.
+- English is the strongest; Chinese works well; other languages are less tested on v2 than on v1.
+- The Mac build speaks sentence by sentence rather than character by character.
+- No tool calling or Live mode in v2 yet; for those, use the v1 32B builds below.
+
+## Sophon-Realtime v1 family
+
+v1 is still here and still useful: the expressive **Tag** voice that laughs and sighs, **Flash** for 40 users per GPU, **E2E** with the fastest first audio, 4B builds for a 24 GB GPU or a 16 GB Mac, zero-shot voice cloning, Live mode with tool use, LiveKit / Pipecat / SillyTavern integrations, ms-swift fine-tuning, and a phone line (+1 650-547-4466).
+
+### What you can do with v1
+
+- **Talk to it in your language**: Chinese and English, plus Italian, German, Spanish, French, Portuguese and Japanese. [Languages](#languages)
+- **Give it your own backend**: it keeps talking while your system looks things up or takes actions, then says the result; drop-in for OpenAI GPT-Live. [Live mode](#live-mode-openai-gpt-live-compatible)
+- **Give it any voice**: a few seconds of audio, no training. [Voice cloning](#zero-shot-voice-cloning)
+- **Put it in your agent**: LiveKit, Pipecat, SillyTavern, or any OpenAI Realtime client. [Integrations](#integrations)
+- **Make it yours**: fine-tune persona, tone and knowledge on one GPU. [Fine-tuning](#fine-tuning)
+- **Try it without installing anything**: [in your browser](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime), by phone at +1 650-547-4466, or through the [hosted API](https://api.adventists.ai/console/).
+
+<details>
+<summary><b>v1 demo, highlights and benchmark charts</b></summary>
+
+### v1 demo
 
 Real conversations with Sophon-Realtime, recorded as they happened: no edits, no speed-up. Turn the sound on.
 
@@ -42,7 +194,7 @@ https://github.com/user-attachments/assets/1d9442ef-84b0-45a3-acd4-2d05a9562397
 
 </details>
 
-## Highlights
+### v1 highlights
 
 - **VoiceBench 82.8 and Big Bench Audio 81.8%: the strongest brain among open full-duplex models.** #1 among open full-duplex models on both; level with GPT-4o-mini-Audio on VoiceBench. All three builds share this brain.
 - **Paralinguistic understanding 48.6, #1 overall: it hears your tone.** Ahead of Gemini 3.8 Flash (46.9) and Qwen3-Omni (44.6) on LISTEN, StressTest and MSPB. It hears emotion, emphasis, sarcasm, laughter and sighs straight from your voice. Its ears are [DuplexJev](https://github.com/adventists-ai/duplexjev), our open speech-decision model.
@@ -79,41 +231,12 @@ https://github.com/user-attachments/assets/1d9442ef-84b0-45a3-acd4-2d05a9562397
 
 <sub>Self-run unless noted. Full-Duplex-Bench v1.0: mean of the two pause-handling sets, smooth turn-taking and user interruption, official scripts and the official rule that only speech inside the test window counts (since 2026-11-27; our earlier scorer also counted words spoken after the window and gave lower numbers, e.g. 32B 94.0, 4B-Tag 94.3); Haru-4B self-run with its own server and default character card, other models from the FDB official table. VoiceBench: official evaluators with a gpt-4o-mini judge; AlpacaEval on the standard 199-question subset. Big Bench Audio: GPT-4.1 judges the transcript of the spoken answer; other models from Artificial Analysis. Full-Duplex-Bench v3: best of several runs; other systems from the FDB v3 paper (Apr 2026). Paralinguistic understanding: same prompts and option rotation for every model. NVV-SuperBench: official prompts and metric, 50 items per class per language, Gemini 3 Flash judge; the three builds speak the same tagged reply texts in the Chelsie voice. Latency and concurrency: one H100 80 GB, users arriving within 10 s.</sub>
 
-## News
-
-- **2026-12-01 · Same exam, four open models:** the 4B leads Haru-4B, PersonaPlex-7B and Moshi on every test. [Results](bench/compare_4b/README.md)
-- **2026-11-30 · Call it:** +1 650-547-4466, just dial and talk.
-- **2026-11-30 · LiveKit and Pipecat:** use Sophon as your agent's voice, about 0.05 s added. [Guide](docs/frameworks.md)
-- **2026-11-29 · Fine-tune the 4B** on one GPU (~12 GB). [Guide](finetune/README.md#7-4b-builds-sophon-realtime-4b-tag---flash---e2e)
-- **2026-11-24 · Try it in your browser**, no GPU, no sign-up. [Hugging Face Space](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime)
-
-<details><summary>Older news</summary>
-
-- **2026-11-19 · SillyTavern plugin:** call your character in real time. [sophon-sillytavern](https://github.com/adventists-ai/sophon-sillytavern)
-- **2026-11-18 · v1.5:** the 4B on a 24 GB GPU (4-bit) or a 16 GB Mac. [Details](#smaller-machines)
-- **2026-11-16 · v1.4: Sophon-Realtime 4B**, Tag, Flash and E2E on one consumer GPU. [Details](#4b-builds)
-- **2026-11-14 · Hosted API**, OpenAI Realtime compatible, 3 free hours. [Console](https://api.adventists.ai/console/)
-- **2026-11-13 · Mac:** runs locally on Apple silicon with MLX. [mac/](mac/README.md)
-- **2026-11-13 · v1.2:** long replies spoken to the end; Flash-4bit for one 32 GB GPU. [Release notes](https://github.com/adventists-ai/sophon-realtime/releases/tag/v1.2.0)
-- **2026-11-11 · v1.1: zero-shot voice cloning** from a few seconds of audio. [Demo](#zero-shot-voice-cloning)
-- **2026-11-11 · E2E** becomes a full build on one GPU, first audio in about 0.25 s. [Details](#e2e)
-- **2026-11-09 · Online demo and Live mode** (OpenAI GPT-Live compatible). [Live mode](#live-mode-openai-gpt-live-compatible)
-- **2026-11-08 · v1.0:** first open-source release of Tag, Flash and E2E.
-
 </details>
 
-Every release, including fixes: [CHANGELOG](CHANGELOG.md) · [GitHub Releases](https://github.com/adventists-ai/sophon-realtime/releases)
+<details>
+<summary><b>v1 guides: languages, Live mode, voice cloning, integrations, fine-tuning, quick start, builds</b></summary>
 
-## What you can do with it
-
-- **Talk to it in your language**: Chinese and English, plus Italian, German, Spanish, French, Portuguese and Japanese. [Languages](#languages)
-- **Give it your own backend**: it keeps talking while your system looks things up or takes actions, then says the result; drop-in for OpenAI GPT-Live. [Live mode](#live-mode-openai-gpt-live-compatible)
-- **Give it any voice**: a few seconds of audio, no training. [Voice cloning](#zero-shot-voice-cloning)
-- **Put it in your agent**: LiveKit, Pipecat, SillyTavern, or any OpenAI Realtime client. [Integrations](#integrations)
-- **Make it yours**: fine-tune persona, tone and knowledge on one GPU. [Fine-tuning](#fine-tuning)
-- **Try it without installing anything**: [in your browser](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime), by phone at +1 650-547-4466, or through the [hosted API](https://api.adventists.ai/console/).
-
-## Languages
+### Languages
 
 Talk to it in your own language. Sophon-Realtime listens and answers in the language you speak.
 
@@ -127,7 +250,7 @@ Talk to it in your own language. Sophon-Realtime listens and answers in the lang
 
 <sub>Internal tests, November 2026: 15 languages × 20 spoken questions, plus multi-turn dialogues from Omnilingua-AudioMC in 8 languages (Portuguese not included). Japanese re-tested in December 2026 with 90 spoken questions on each build. Japanese is a priority language for us, and upcoming releases will keep improving it.</sub>
 
-## Live mode (OpenAI GPT-Live compatible)
+### Live mode (OpenAI GPT-Live compatible)
 
 **What it is.** Live mode lets Sophon be the voice of an agent while your own system does the work. [`live/`](live/README.md) is a small gateway that speaks the OpenAI GPT-Live protocol in front of a 32B Tag or Flash engine, so an app written for GPT-Live switches to Sophon by changing only the URL and key. The same gateway also serves an OpenAI Realtime endpoint, for LiveKit and Pipecat agents.
 
@@ -160,7 +283,7 @@ cd ../live && BUILD=tag PORT=8000 LIVE_PORT=8780 bash start_live.sh
 
 Live mode needs a 32B build: the 4B builds do not delegate yet. Protocol coverage, keys, the `say` extension, framework examples and limits: [live/README.md](live/README.md).
 
-## Zero-shot voice cloning
+### Zero-shot voice cloning
 
 Give Sophon a few seconds of someone's voice and it talks to you in that voice, in real time. No fine-tuning, no restart, one GPU. Works in the Tag and Flash builds, and in E2E since 1.3.0.
 
@@ -184,16 +307,16 @@ https://github.com/user-attachments/assets/74bd6096-b6fc-4433-a1d7-d3e967107193
 
 </details>
 
-## Integrations
+### Integrations
 
 - **[LiveKit Agents and Pipecat](docs/frameworks.md)**: Sophon-Realtime as the realtime model of your agent, in Realtime mode (`livekit-plugins-sophon`, or Pipecat's OpenAI Realtime service) or Live mode (GPT-Live with client delegation). Measured: the frameworks add about 0.05 s.
 - **[SillyTavern](https://github.com/adventists-ai/sophon-sillytavern)**: full-duplex voice calls with your character. Install from SillyTavern → Extensions → Install extension; point it at your own Sophon-Realtime server or the API.
 
-## Fine-tuning
+### Fine-tuning
 
 Adapt the brain (persona, tone, domain knowledge, tool use) with LoRA in [ms-swift](https://github.com/modelscope/ms-swift): the 32B brain on one 80 GB GPU, the 4B brain on one 24 GB GPU (about 12 GB in training; merge on CPU). The voice, expressive sound tags and turn-taking are kept. See [finetune/](finetune/README.md).
 
-## Quick start
+### Quick start (v1)
 
 **No GPU?** Use the hosted API: sign up at [api.adventists.ai/console](https://api.adventists.ai/console/) and get 3 hours of free voice chat (counted on Flash). It speaks the OpenAI Realtime protocol at `wss://api.adventists.ai/sophon/v1/realtime` (HTTP: `https://api.adventists.ai/sophon/v1`); set `model` to `sophon-realtime-tag`, `sophon-realtime-flash` or `sophon-realtime-e2e`. A complete Python example is in the [API docs](https://api.adventists.ai/console/docs).
 
@@ -252,14 +375,14 @@ Both serve `ws://HOST:PORT/v1/realtime` (full duplex, OpenAI-Realtime-style) and
 
 </details>
 
-## Builds
+### v1 builds
 
 One brain, three ways to turn its reply into sound: **Tag** (the most expressive voice), **Flash** (the fastest, up to 40 users per GPU) and **E2E** (fast and expressive, our own engine). Each comes with a 32B brain (one 80 GB GPU) or a 4B brain (one 24–32 GB GPU, or a 16 GB Mac). Not sure? Start with Tag on a big GPU, or Flash-4B on a consumer GPU.
 
 <details>
 <summary>Compare the builds: Tag, Flash, E2E, 4B and smaller machines</summary>
 
-### Three builds, one brain
+#### Three builds, one brain
 
 All three builds share the same brain: one 32B model that listens to your voice, decides when you have finished, and writes the reply. They differ only in **how the reply becomes sound**.
 
@@ -278,7 +401,7 @@ All three builds share the same brain: one 32B model that listens to your voice,
 
 **Which one?** Start with **Tag** if you want the voice to act. Pick **Flash** if the number of users per GPU matters most. Pick **E2E** for the fastest first audio with a voice that still laughs and sighs. Tag and Flash share the same APIs, so you can switch later; E2E runs on its own engine or, since 1.1.4, on vLLM-Omni with the same APIs as Tag and Flash.
 
-#### 4B builds
+##### 4B builds
 
 The same three builds with a 4B brain ([DuplexJev-4B-Para](https://huggingface.co/adventists-ai/DuplexJev-4B-Para) with a tag-writing adapter), for one consumer GPU. The speech stages and voices are the same as in the 32B builds; there is no image input.
 
@@ -292,7 +415,7 @@ The same three builds with a 4B brain ([DuplexJev-4B-Para](https://huggingface.c
 
 The 4B brain keeps the conversation skills (turn-taking, back-channels, barge-in, sound tags at the same rate as the reference data) but knows and reasons much less: VoiceBench 62.4 (32B: 82.8), Big Bench Audio 44.3% (32B: 81.8%). Use it for local demos, companions and characters, and turn-taking research; use 32B or the [hosted API](https://api.adventists.ai/console/) when answers must be right. **The 4B builds do not support tool calling** (it answers instead of calling the tool; see [#20](https://github.com/adventists-ai/sophon-realtime/issues/20)); for tools and Live mode delegation, use a 32B build. `start.sh` sees a 4B model and picks its config.
 
-##### Smaller machines
+###### Smaller machines
 
 | | **Tag-4B-W4** | **Mac 4B** (Flash-4B on MLX) |
 |---|---|---|
@@ -303,7 +426,7 @@ The 4B brain keeps the conversation skills (turn-taking, back-channels, barge-in
 
 Both were measured with memory held to the target (an H100 with the 24 GB budget; an M4 Max with MLX capped at what a 16 GB Mac gives the GPU), not yet on a physical 24 GB card or 16 GB Mac: reports are welcome. Comparisons with the full-precision builds are on the model cards.
 
-### E2E
+#### E2E
 
 The E2E build has no speech-token model in the middle. A compact talker (about 350M parameters) reads the brain's tagged reply while it is still being written and generates a stream of continuous voice vectors, about 6.5 frames per second; a 2-step decoder and a vocoder turn them into 24 kHz audio. Laughs, coughs, sighs, breaths and stressed words are produced by the talker itself, as part of the same stream. Everything runs on **one 80 GB GPU** with our own engine: [docs/deploy.md](docs/deploy.md). Weights: [HF](https://huggingface.co/adventists-ai/Sophon-Realtime-32B-E2E) · [ModelScope](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-32B-E2E).
 
@@ -313,12 +436,15 @@ E2E can be served in two ways, with the same weights and the same voice: by our 
 
 </details>
 
-## How it works
+### How v1 works
 
 - **Listens continuously.** At each pause, the same model decides in a single token whether you've finished, are still talking, are back-channeling or are thinking.
 - **Drafts early, speaks on time.** A reply is drafted from your first pause and released the moment the model decides it's its turn. If you keep talking, the draft is dropped before you hear it.
 - **Writes how to say it, not just what.** The brain marks where to laugh, sigh, breathe, cough or stress a word. Tag and Flash perform these marks; they are never read aloud.
 - **Barge-in.** When you interrupt, it stops and keeps only the part you actually heard in the conversation history.
+
+
+</details>
 
 ## From the same team
 

@@ -4,6 +4,19 @@ One version number for the whole Sophon-Realtime v1 family: the code in this rep
 ModelScope (git tags with the same name) and the `sophon-realtime` package on PyPI. Each entry says which builds changed.
 Second digit: new features or new weights; third digit: fixes only.
 
+## v2.0.0 (2026-12-08): Sophon-Realtime v2
+
+A new generation, released alongside the v1 family (v1 code and weights are unchanged).
+
+- **Weights (Apache-2.0)**, on Hugging Face and ModelScope:
+  - `Sophon-Realtime-v2-29B`: full precision, one 80 GB GPU;
+  - `Sophon-Realtime-v2-29B-4bit`: one 32 GB GPU;
+  - `Sophon-Realtime-v2-29B-MLX`: Apple-silicon Mac, about 23 GB.
+- **Thinks while it talks**: it starts speaking about half a second after you stop while a parallel thinking stream keeps reasoning; the thinking stream can be streamed to clients (`thought_events`).
+- **Results** (self-measured, method in the model card): Big Bench Audio 97.3; paralinguistics 51.5 on 11 public datasets (DuplexJev v2.0); Full-Duplex-Bench v1.0 93.8; Full-Duplex-Bench v3 tool calling Pass@1 49%.
+- **In the Space and the API today**: vision (pictures and camera), zero-shot voice cloning, tool calling, Live mode and characters. These come to the open package in this week's update.
+- README: the front page is now about v2; the v1 family is kept below, folded.
+
 ## Unreleased (2026-12-02): Flash talker update
 
 - **Flash: long replies no longer stop early** ([#24](https://github.com/adventists-ai/sophon-realtime/issues/24)). The talker weights `talker/model.safetensors` are replaced with a retrained version in every Flash repo on Hugging Face and ModelScope: 32B-Flash, 32B-Flash-BF16, 32B-Flash-4bit, 32B-Flash-4bit-MLX, 4B-Flash and 4B-Flash-MLX (new sha256 `4058a6b5f8a1…`). The old talker tended to end a reply at a sentence break after 10–15 s of speech, most often with the default `chelsie` voice; the new one reads the whole reply. Same file format, no code change: download `talker/model.safetensors` again and restart. Very long replies (over two minutes) can still miss the last sentence now and then.
