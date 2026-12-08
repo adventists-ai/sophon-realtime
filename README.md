@@ -58,7 +58,7 @@ One model, the whole voice stack. All of it runs in the [Space](https://huggingf
 | | | |
 |---|---|---|
 | 🧠 [**Thinks while it talks**](#thinks-while-it-talks) | 👂 [**Hears how you say it**](#hears-how-you-say-it) | 👀 [**Sees**](#sees) |
-| 🎙️ [**Clones any voice**](#zero-shot-voice-cloning) | 🛠️ [**Calls your tools · Live mode**](#live-mode-openai-gpt-live-compatible) | 🎭 [**Any character, fine-tuned**](#fine-tuning) |
+| 🎙️ [**Clones any voice**](#zero-shot-voice-cloning) | 🛠️ [**Calls your tools · Live mode**](#live-mode-openai-gpt-live-compatible) | 🎭 [**Any character · persona harness · SillyTavern**](#any-character) |
 | 🌍 [**14 languages**](#languages) | 🔌 [**LiveKit · Pipecat · SillyTavern**](#integrations) | 📞 [**Call it: +1 650-547-4466**](#try-it-anywhere) |
 
 ### Thinks while it talks
@@ -156,7 +156,19 @@ Live mode needs a 32B build: the 4B builds do not delegate yet. Protocol coverag
 
 ### Any character
 
-Ready-made characters in the Space, your own with a system prompt, or our persona harness: long-term memory plus a back office that does the real work. Want it to be truly yours? Fine-tune it.
+Four ways to give it a character, from one line of text to a full persona with memory:
+
+- **Ready-made, in the Space.** Pick a character (Zhizi, Wukong, Holmes, Seraphina); each comes with its own personality and voice.
+- **Your own, in one line.** Put the character in `session.update` → `instructions`. Thinking while talking, hearing and seeing all keep working in character.
+- **Persona harness: a character that remembers and gets things done.** Our hosted character platform, already running voice products for device makers:
+  - **Characters**: templates with persona, speaking style and emotion system; one character per user or device.
+  - **Long-term memory**: it remembers people, preferences and past conversations across sessions.
+  - **A back office that does the real work**: weather, news, search, skills, and your own device tools (MCP), handed off while the voice keeps talking.
+  - **Devices**: a full-duplex TCP / WebSocket protocol with audio, text, images and camera frames; connect with `engine=v2` and Sophon v2 is the voice in front.
+  - [Docs](https://api.adventists.ai/console/docs/harness?lang=en) · [Runnable examples](https://github.com/adventists-ai/realtime-device-examples) · [Console](https://api.adventists.ai/console/)
+- **SillyTavern.** [sophon-sillytavern](https://github.com/adventists-ai/sophon-sillytavern) turns your character cards into full-duplex voice calls: it hears you directly, answers in under a second, and you can talk over it. Use your own server or our API (3 free hours); give each character its own cloned voice.
+
+Want it to be truly yours? [Fine-tune it](#fine-tuning).
 
 ### Fine-tuning
 
