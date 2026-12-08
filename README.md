@@ -258,26 +258,57 @@ Every release, including fixes: [CHANGELOG](CHANGELOG.md) · [GitHub Releases](h
 
 ## How it works
 
-```
-            you speak ──▶ one 27B speech-LLM (hears audio directly, no ASR)
-                                   │
-                ┌──────────────────┴──────────────────┐
-         thinking stream                        speaking stream
-   reasons step by step, in the            starts ~0.5 s after you stop;
-   background, as long as it needs   ──▶   before each clause it reads the
-                                           latest thought; holds a number or
-                                           a conclusion until the thought has it
-                                                      │ text, character by character
-                                                      ▼
-                                     Sophon-TTS-Flash (1.7B) ──▶ voice
-```
+One 27B model listens, decides when you have finished, thinks and speaks. The speaker is free to talk but not free to commit: it opens right away and holds any verdict or number until the reasoning has it. We call this **speak early, commit late**.
 
-- **One brain, two streams.** Thinking and speaking come from the same weights, trained to stay in step. It is not a small model talking while a big one thinks.
-- **Depth follows the question.** Small talk gets an answer right away; a logic puzzle gets a longer thought, and the user does not wait for it.
-- **Listens all the time.** At every pause the same model decides in one token whether you have finished, are still talking, or are just saying "mm-hm". When you cut in, it stops and keeps only what you actually heard.
-- **Speaks in one breath.** Text flows into the voice model character by character, so a reply is one continuous utterance instead of sentences glued together.
+<details>
+<summary><b>Click to open: architecture, the five rules, pacing, a controlled comparison, what did not work, and fine-tuning notes</b></summary>
 
-Serving: the brain runs on plain vLLM, the voice on vLLM-Omni, and a small gateway orchestrates both behind an OpenAI-Realtime-style WebSocket. One command starts all three.
+<br>
+
+### One brain, three roles
+
+![One brain, three roles](docs/assets/v2/how/arch_en.png)
+
+- **Turn judge.** No voice-activity detector decides when you are done. The model itself classifies your audio as finished, still talking, back-channel or hesitating, and keeps listening while it talks, so it tells a barge-in from an "mm-hm".
+- **Thinking stream.** Reasons straight from the audio (no ASR), starting at your pause, before the turn is confirmed. Small talk gets a short thought; a logic puzzle gets a long one.
+- **Speaking stream.** Reads the latest reasoning before every clause.
+- **Voice.** Text flows into Sophon-TTS-Flash (1.7B) character by character, so a reply is one continuous utterance. First sound comes about 0.1 s after the turn decision.
+
+### One reply, step by step
+
+![One reply, step by step](docs/assets/v2/how/timeline_en.png)
+
+Running the two streams side by side is easy; making them cooperate is the hard part. Side by side, the speaker commits before the reasoning has arrived: 87% on Big Bench Audio, against 97.5% for the same weights when they think first. Five rules close the gap: think from the pause, never wait to start speaking, speak from what has arrived, commit only after thinking, and judge only what is heard.
+
+### Pacing
+
+![Pacing](docs/assets/v2/how/pacing_en.png)
+
+A language model writes a ten-word clause in a fraction of a second; the voice needs three to four seconds to say it. So the next clause is written only when less than 1.2 s of audio is left to play. Writing is held to the speed of speech, and the whole reply becomes thinking time: in 92% of replies the speaker had seen the complete reasoning before its final clause.
+
+### Same model, five ways to answer
+
+![Controlled comparison](docs/assets/v2/how/controlled_en.png)
+
+Same weights, same GPU, same 1,000 questions; only the answering strategy changes. Answering directly scores 52.7%. Thinking while speaking without a commitment policy retracts an answer in 11.6% of replies; v2 retracts in 2.2%. Against think-first answering the accuracy difference is not statistically significant, but the user hears v2 after 1.2 s instead of 5.6 s of silence.
+
+### How we got here
+
+![How we got here](docs/assets/v2/how/road_en.png)
+
+### Fine-tuning notes
+
+![Fine-tuning notes](docs/assets/v2/how/finetune_en.png)
+
+If you adapt the model, keep each training sample's reasoning consistent with its answer, and mix in trajectories of the whole system on reasoning questions as replay. Samples whose answer contradicts their reasoning teach the speaker to ignore the reasoning.
+
+### Serving
+
+The brain runs on plain vLLM, the voice on vLLM-Omni, and a small gateway orchestrates both behind an OpenAI-Realtime-style WebSocket. One command starts all three.
+
+All figures come from the Sophon-Realtime v2 technical report, *Speak Early, Commit Late* (Big Bench Audio, judged on the spoken audio). The controlled comparison is a separate run from the headline score.
+
+</details>
 
 ## Quick start
 
