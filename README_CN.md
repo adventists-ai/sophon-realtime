@@ -51,6 +51,29 @@
   <img src="docs/assets/v2/v1v2_zh.png" width="100%" alt="v1 到 v2：Full-Duplex-Bench 84.3 到 93.8，附和时抢话 34.5% 到 10.9%，工具调用 43% 到 49%，VoiceBench BBH 77.5 到 88.5">
 </p>
 
+## 成绩
+
+| | **智子 v2** | OpenAI 最好的语音模型 | 智子 v1 |
+|---|---:|---:|---:|
+| Big Bench Audio（说出口的回答） | **97.3** | 96.6（GPT-Realtime-2 High） | 81.8 |
+| 副语言理解，11 个公开数据集 | **51.5** | 40.9（GPT-audio-1.5） | 50.2 |
+| Full-Duplex-Bench v1.0 四类平均 | **93.8** | | 84.3 |
+| 你只说「嗯」时误接话（越低越好） | **10.9%** | | 34.5% |
+| 被打断后停下并回应 | **100%** | | 97.5% |
+| 工具调用，Full-Duplex-Bench v3 Pass@1 | **49%** | | 43% |
+| VoiceBench BBH / MMSU / OpenBookQA | **88.5 / 82.3 / 93.6** | | 77.5 / 74.4 / 92.1 |
+| 你说完到它开口（中位，一张 H100） | **0.49 秒** | | |
+
+<sub>均为自测，一张 H100，思考和声音同卡。Big Bench Audio：题目按实时语速念给模型，由模型自己决定何时开口，说出口的回答转写后由 GPT-4.1 判分，1,000 题全量跑三遍取平均；其他模型的分数取自 Artificial Analysis 语音对语音榜单。副语言：每个模型用相同的提示词和选项轮换。Full-Duplex-Bench：官方脚本和时间窗规则。</sub>
+
+<details><summary>关于 v2 的说明</summary>
+
+- 说结论前有时会先垫一句（「等一下，我确认一下」），等思考跑完。
+- 长问题中间有停顿时，它可能提前开口；你接着说，它会把两段合成一轮。
+- v2 以中英文为主。Mac 版一句一句地说。
+
+</details>
+
 ## 它能做什么
 
 一个模型，整套语音能力。下面这些今天在[创空间](https://www.modelscope.cn/studios/AdventistsAI/Sophon-Realtime-v2)就能体验。
@@ -295,28 +318,6 @@ python live.py --lang zh     # 中文；不加 --lang 是英文；戴耳机加 -
 | [**Sophon-Realtime-v2-29B-MLX**](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-v2-29B-MLX) | Apple 芯片的 Mac，约 23 GB | 约 1 秒 | 自带 MLX 引擎；全双工，可打断，带回声消除 |
 
 三个版本在 Hugging Face（adventists-ai）上同名同步。全系列合集：[魔搭合集](https://www.modelscope.cn/collections/AdventistsAI/Sophon-Realtime)。
-
-## 成绩
-
-| | v1 | **v2** |
-|---|---:|---:|
-| Big Bench Audio（说出口的回答） | 81.8 | **97.3** |
-| 副语言理解，11 个公开数据集 | 50.2 | **51.5** |
-| Full-Duplex-Bench v1.0 四类平均 | 84.3 | **93.8** |
-| 你只说「嗯」时误接话 | 34.5% | **10.9%** |
-| 被打断后停下并回应 | 97.5% | **100%** |
-| VoiceBench BBH / MMSU / OpenBookQA | 77.5 / 74.4 / 92.1 | **88.5 / 82.3 / 93.6** |
-| 你说完到它开口（中位，一张 H100） | — | **0.49 秒** |
-
-<sub>均为自测，一张 H100，思考和声音同卡。Big Bench Audio：题目按实时语速念给模型，由模型自己决定何时开口，说出口的回答转写后由 GPT-4.1 判分，1,000 题全量跑三遍取平均；其他模型的分数取自 Artificial Analysis 语音对语音榜单。副语言：每个模型用相同的提示词和选项轮换。Full-Duplex-Bench：官方脚本和时间窗规则。</sub>
-
-<details><summary>关于 v2 的说明</summary>
-
-- 说结论前有时会先垫一句（「等一下，我确认一下」），等思考跑完。
-- 长问题中间有停顿时，它可能提前开口；你接着说，它会把两段合成一轮。
-- v2 以中英文为主。Mac 版一句一句地说。
-
-</details>
 
 ## 智子家族的其他成员：Tag、Flash、E2E、4B
 

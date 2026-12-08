@@ -51,6 +51,29 @@ A live podcast-style interview: eight questions, answered as they come. The purp
   <img src="docs/assets/v2/v1v2_en.png" width="100%" alt="v1 to v2: Full-Duplex-Bench 84.3 to 93.8, mm-hm cut-ins 34.5% to 10.9%, tool calling 43% to 49%, VoiceBench BBH 77.5 to 88.5">
 </p>
 
+## Benchmarks
+
+| | **Sophon-Realtime v2** | best OpenAI voice model | Sophon-Realtime v1 |
+|---|---:|---:|---:|
+| Big Bench Audio (spoken answers) | **97.3** | 96.6 (GPT-Realtime-2 High) | 81.8 |
+| Paralinguistic understanding, 11 public datasets | **51.5** | 40.9 (GPT-audio-1.5) | 50.2 |
+| Full-Duplex-Bench v1.0, mean of four tasks | **93.8** | | 84.3 |
+| Takes over when you only say "mm-hm" (lower is better) | **10.9%** | | 34.5% |
+| Stops and responds when interrupted | **100%** | | 97.5% |
+| Tool calling, Full-Duplex-Bench v3 Pass@1 | **49%** | | 43% |
+| VoiceBench BBH / MMSU / OpenBookQA | **88.5 / 82.3 / 93.6** | | 77.5 / 74.4 / 92.1 |
+| You stop → it starts talking (median, one H100) | **0.49 s** | | |
+
+<sub>Self-run on one H100 with thinking and voice on the same GPU. Big Bench Audio: questions streamed in real time, the model decides when to talk, the spoken reply is transcribed and judged by GPT-4.1; mean of three full 1,000-question runs. Other models' Big Bench Audio scores from the Artificial Analysis speech-to-speech leaderboard. Paralinguistics: same prompts and option rotation for every model. Full-Duplex-Bench: official scripts and window rule.</sub>
+
+<details><summary>Notes on v2</summary>
+
+- Before a conclusion it sometimes says a short filler ("Hold on, let me check that") while the thought finishes.
+- On long questions with pauses it can start early; keep talking and it folds both parts into one turn.
+- English and Chinese are the main languages on v2. The Mac build speaks sentence by sentence.
+
+</details>
+
 ## Everything it can do
 
 One model, the whole voice stack. All of it runs in the [Space](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime-v2) today.
@@ -296,28 +319,6 @@ python live.py              # English; --lang zh for Chinese; add --no-aec with 
 | [**Sophon-Realtime-v2-29B-MLX**](https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B-MLX) | Apple-silicon Mac, ~23 GB | about 1 s | own MLX engine; full duplex with barge-in and echo cancellation |
 
 All three on [ModelScope](https://www.modelscope.cn/collections/AdventistsAI/Sophon-Realtime) too, under the same names.
-
-## Benchmarks
-
-| | v1 | **v2** |
-|---|---:|---:|
-| Big Bench Audio (spoken answers) | 81.8 | **97.3** |
-| Paralinguistic understanding, 11 public datasets | 50.2 | **51.5** |
-| Full-Duplex-Bench v1.0, mean of four tasks | 84.3 | **93.8** |
-| Takes over when you only say "mm-hm" | 34.5% | **10.9%** |
-| Stops and responds when interrupted | 97.5% | **100%** |
-| VoiceBench BBH / MMSU / OpenBookQA | 77.5 / 74.4 / 92.1 | **88.5 / 82.3 / 93.6** |
-| You stop → it starts talking (median, one H100) | — | **0.49 s** |
-
-<sub>Self-run on one H100 with thinking and voice on the same GPU. Big Bench Audio: questions streamed in real time, the model decides when to talk, the spoken reply is transcribed and judged by GPT-4.1; mean of three full 1,000-question runs. Other models' Big Bench Audio scores from the Artificial Analysis speech-to-speech leaderboard. Paralinguistics: same prompts and option rotation for every model. Full-Duplex-Bench: official scripts and window rule.</sub>
-
-<details><summary>Notes on v2</summary>
-
-- Before a conclusion it sometimes says a short filler ("Hold on, let me check that") while the thought finishes.
-- On long questions with pauses it can start early; keep talking and it folds both parts into one turn.
-- English and Chinese are the main languages on v2. The Mac build speaks sentence by sentence.
-
-</details>
 
 ## More of the family: Tag, Flash, E2E, 4B
 
