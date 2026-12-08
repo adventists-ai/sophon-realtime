@@ -38,33 +38,34 @@
 
 ## 亮点
 
-- 🏆 **语音推理 Big Bench Audio 97.3：开源全双工第一，超越 OpenAI 全系实时语音模型。** GPT-Realtime-2（High）96.6 · GPT-Realtime-2.1（High）95.8 · GPT-Live-1 90.1 · v2 之前开源全双工最好成绩 86.0 · 智子 v1 81.8。
+- 🏆 **语音推理 Big Bench Audio 97.1：开源全双工第一，超越 OpenAI 全系实时语音模型。** GPT-Realtime-2（High）96.6 · GPT-Realtime-2.1（High）95.8 · GPT-Live-1 90.1 · v2 之前开源全双工最好成绩 86.0 · 智子 v1 81.8。
 - 👂 **副语言理解 51.5：再次刷新 SOTA。** GPT-audio-1.5 40.9 · GPT-Realtime-2.1 35.6。语调 91.9，重音 96.0。
-- ⚡ 你说完到它开口 **0.49 秒**。你说「嗯」时抢话**少 3 倍**（34.5% → 10.9%）。被打断 **100%** 停下来听。
-- 🛠️ Full-Duplex-Bench v3 工具调用 Pass@1 **49%**（v1 43%）。Full-Duplex-Bench v1.0 **93.8**（v1 84.3）。
+- ⚡ 你说完到它开口 **0.49 秒**。你说「嗯」时**从不**抢话（v1 34.5%）。被打断 **100%** 停下来听。
+- 🛠️ Full-Duplex-Bench v3 工具调用 Pass@1 **49%**（v1 43%）。Full-Duplex-Bench v1.0 **98.2**（v1 84.3）。
 - 💻 **29B，一张卡。** 满精度 80 GB · 4 位 32 GB · Apple 芯片 Mac（约 23 GB）。Apache-2.0。
 
 <p align="center">
-  <img src="docs/assets/v2/bba_zh.png" width="100%" alt="Big Bench Audio：智子 v2 97.3，超越 OpenAI 全系实时语音模型">
+  <img src="docs/assets/v2/bba_zh.png" width="100%" alt="Big Bench Audio：智子 v2 97.1，超越 OpenAI 全系实时语音模型">
 </p>
 <p align="center">
-  <img src="docs/assets/v2/v1v2_zh.png" width="100%" alt="v1 到 v2：Full-Duplex-Bench 84.3 到 93.8，附和时抢话 34.5% 到 10.9%，工具调用 43% 到 49%，VoiceBench BBH 77.5 到 88.5">
+  <img src="docs/assets/v2/v1v2_zh.png" width="100%" alt="v1 到 v2：Full-Duplex-Bench 84.3 到 98.2，附和时抢话 34.5% 到 0%，工具调用 43% 到 49%，VoiceBench BBH 77.5 到 88.5">
 </p>
 
 ## 成绩
 
 | | **智子 v2** | OpenAI 最好的语音模型 | 智子 v1 |
 |---|---:|---:|---:|
-| Big Bench Audio（说出口的回答） | **97.3** | 96.6（GPT-Realtime-2 High） | 81.8 |
+| Big Bench Audio（说出口的回答） | **97.1** | 96.6（GPT-Realtime-2 High） | 81.8 |
 | 副语言理解，11 个公开数据集 | **51.5** | 40.9（GPT-audio-1.5） | 50.2 |
-| Full-Duplex-Bench v1.0 四类平均 | **93.8** | | 84.3 |
-| 你只说「嗯」时误接话（越低越好） | **10.9%** | | 34.5% |
+| Full-Duplex-Bench v1.0 四类平均 | **98.2** | | 84.3 |
+| 你只说「嗯」时误接话（越低越好） | **0%** | | 34.5% |
+| 你只是停顿时误接话，真人 / 合成（越低越好） | **3.2% / 0%** | | 35.2% / 22.6% |
 | 被打断后停下并回应 | **100%** | | 97.5% |
 | 工具调用，Full-Duplex-Bench v3 Pass@1 | **49%** | | 43% |
 | VoiceBench BBH / MMSU / OpenBookQA | **88.5 / 82.3 / 93.6** | | 77.5 / 74.4 / 92.1 |
 | 你说完到它开口（中位，一张 H100） | **0.49 秒** | | |
 
-<sub>均为自测，一张 H100，思考和声音同卡。Big Bench Audio：题目按实时语速念给模型，由模型自己决定何时开口，说出口的回答转写后由 GPT-4.1 判分，1,000 题全量跑三遍取平均；其他模型的分数取自 Artificial Analysis 语音对语音榜单。副语言：每个模型用相同的提示词和选项轮换。Full-Duplex-Bench：官方脚本和时间窗规则。</sub>
+<sub>均为自测，一张 H100，思考和声音同卡。Big Bench Audio：题目按实时语速念给模型，由模型自己决定何时开口，说出口的回答转写后由 GPT-4.1 判分，发布配置，1,000 题全量；其他模型的分数取自 Artificial Analysis 语音对语音榜单。副语言：每个模型用相同的提示词和选项轮换。Full-Duplex-Bench：官方脚本和时间窗规则。</sub>
 
 <details><summary>关于 v2 的说明</summary>
 
@@ -231,7 +232,7 @@ Live 模式要用 32B 版，4B 版暂不支持委派。协议覆盖范围、key�
 
 ## 最新进展
 
-- **2026-12-08 · Sophon-Realtime v2**：边说边想，语音推理 97.3，一张显卡。[在线体验](https://www.modelscope.cn/studios/AdventistsAI/Sophon-Realtime-v2)
+- **2026-12-08 · Sophon-Realtime v2**：边说边想，语音推理 97.1，一张显卡。[在线体验](https://www.modelscope.cn/studios/AdventistsAI/Sophon-Realtime-v2)
 - **2026-12-01 · 同一场考试，四个开源模型**：4B 在每项测试上都领先 Haru-4B、PersonaPlex-7B、Moshi。[结果](bench/compare_4b/README.md)
 - **2026-11-30 · 接入 LiveKit、Pipecat**：当智能体的语音，框架只多约 0.05 秒。[教程](docs/frameworks_CN.md)
 - **2026-11-29 · 4B 可以微调**，单卡约 12 GB。[微调指南](finetune/README_CN.md#7-4b-版sophon-realtime-4b-tag---flash---e2e)

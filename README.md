@@ -38,33 +38,34 @@ A live podcast-style interview: eight questions, answered as they come. The purp
 
 ## Highlights
 
-- 🏆 **97.3 on Big Bench Audio: #1 among open full-duplex models, ahead of every OpenAI realtime voice model.** GPT-Realtime-2 (High) 96.6 · GPT-Realtime-2.1 (High) 95.8 · GPT-Live-1 90.1 · best open full-duplex model before v2 86.0 · Sophon-Realtime v1 81.8.
+- 🏆 **97.1 on Big Bench Audio: #1 among open full-duplex models, ahead of every OpenAI realtime voice model.** GPT-Realtime-2 (High) 96.6 · GPT-Realtime-2.1 (High) 95.8 · GPT-Live-1 90.1 · best open full-duplex model before v2 86.0 · Sophon-Realtime v1 81.8.
 - 👂 **51.5 on paralinguistic understanding: state of the art, again.** GPT-audio-1.5 40.9 · GPT-Realtime-2.1 35.6. Intonation 91.9, word stress 96.0.
-- ⚡ **0.49 s** from the end of your sentence to its first word. **3× fewer** cut-ins when you say "mm-hm" (34.5% → 10.9%). Stops for **100%** of interruptions.
-- 🛠️ **49%** tool-calling Pass@1 on Full-Duplex-Bench v3 (v1: 43%). Full-Duplex-Bench v1.0 **93.8** (v1: 84.3).
+- ⚡ **0.49 s** from the end of your sentence to its first word. It **never** takes over when you just say "mm-hm" (v1: 34.5%). Stops for **100%** of interruptions.
+- 🛠️ **49%** tool-calling Pass@1 on Full-Duplex-Bench v3 (v1: 43%). Full-Duplex-Bench v1.0 **98.2** (v1: 84.3).
 - 💻 **29B on one GPU.** 80 GB full precision · 32 GB 4-bit · Apple-silicon Mac (~23 GB). Apache-2.0.
 
 <p align="center">
-  <img src="docs/assets/v2/bba_en.png" width="100%" alt="Big Bench Audio: Sophon-Realtime v2 97.3, ahead of every OpenAI realtime voice model">
+  <img src="docs/assets/v2/bba_en.png" width="100%" alt="Big Bench Audio: Sophon-Realtime v2 97.1, ahead of every OpenAI realtime voice model">
 </p>
 <p align="center">
-  <img src="docs/assets/v2/v1v2_en.png" width="100%" alt="v1 to v2: Full-Duplex-Bench 84.3 to 93.8, mm-hm cut-ins 34.5% to 10.9%, tool calling 43% to 49%, VoiceBench BBH 77.5 to 88.5">
+  <img src="docs/assets/v2/v1v2_en.png" width="100%" alt="v1 to v2: Full-Duplex-Bench 84.3 to 98.2, mm-hm cut-ins 34.5% to 0%, tool calling 43% to 49%, VoiceBench BBH 77.5 to 88.5">
 </p>
 
 ## Benchmarks
 
 | | **Sophon-Realtime v2** | best OpenAI voice model | Sophon-Realtime v1 |
 |---|---:|---:|---:|
-| Big Bench Audio (spoken answers) | **97.3** | 96.6 (GPT-Realtime-2 High) | 81.8 |
+| Big Bench Audio (spoken answers) | **97.1** | 96.6 (GPT-Realtime-2 High) | 81.8 |
 | Paralinguistic understanding, 11 public datasets | **51.5** | 40.9 (GPT-audio-1.5) | 50.2 |
-| Full-Duplex-Bench v1.0, mean of four tasks | **93.8** | | 84.3 |
-| Takes over when you only say "mm-hm" (lower is better) | **10.9%** | | 34.5% |
+| Full-Duplex-Bench v1.0, mean of four tasks | **98.2** | | 84.3 |
+| Takes over when you only say "mm-hm" (lower is better) | **0%** | | 34.5% |
+| Takes over when you only pause, real / synthetic (lower is better) | **3.2% / 0%** | | 35.2% / 22.6% |
 | Stops and responds when interrupted | **100%** | | 97.5% |
 | Tool calling, Full-Duplex-Bench v3 Pass@1 | **49%** | | 43% |
 | VoiceBench BBH / MMSU / OpenBookQA | **88.5 / 82.3 / 93.6** | | 77.5 / 74.4 / 92.1 |
 | You stop → it starts talking (median, one H100) | **0.49 s** | | |
 
-<sub>Self-run on one H100 with thinking and voice on the same GPU. Big Bench Audio: questions streamed in real time, the model decides when to talk, the spoken reply is transcribed and judged by GPT-4.1; mean of three full 1,000-question runs. Other models' Big Bench Audio scores from the Artificial Analysis speech-to-speech leaderboard. Paralinguistics: same prompts and option rotation for every model. Full-Duplex-Bench: official scripts and window rule.</sub>
+<sub>Self-run on one H100 with thinking and voice on the same GPU. Big Bench Audio: questions streamed in real time, the model decides when to talk, the spoken reply is transcribed and judged by GPT-4.1; release configuration, all 1,000 questions. Other models' Big Bench Audio scores from the Artificial Analysis speech-to-speech leaderboard. Paralinguistics: same prompts and option rotation for every model. Full-Duplex-Bench: official scripts and window rule.</sub>
 
 <details><summary>Notes on v2</summary>
 
@@ -231,7 +232,7 @@ By language:
 
 ## News
 
-- **2026-12-08 · Sophon-Realtime v2:** thinks while it talks, 97.3 on Big Bench Audio, sees, clones voices, calls your tools; one GPU. [Try it](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime-v2) · [Demo video](https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B/resolve/main/assets/Sophon-Realtime-v2_demo_en.mp4)
+- **2026-12-08 · Sophon-Realtime v2:** thinks while it talks, 97.1 on Big Bench Audio, sees, clones voices, calls your tools; one GPU. [Try it](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime-v2) · [Demo video](https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B/resolve/main/assets/Sophon-Realtime-v2_demo_en.mp4)
 - **2026-12-08 · Call v2:** +1 650-547-4466, the phone line now answers with v2.
 - **2026-12-01 · Same exam, four open models:** the 4B leads Haru-4B, PersonaPlex-7B and Moshi on every test. [Results](bench/compare_4b/README.md)
 - **2026-11-30 · LiveKit and Pipecat:** use Sophon as your agent's voice, about 0.05 s added. [Guide](docs/frameworks.md)
