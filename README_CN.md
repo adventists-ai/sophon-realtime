@@ -48,9 +48,6 @@
   <img src="docs/assets/v2/bba_zh.png" width="100%" alt="Big Bench Audio：智子 v2 97.3，超越 OpenAI 全系实时语音模型">
 </p>
 <p align="center">
-  <img src="docs/assets/v2/paraling_zh.png" width="100%" alt="副语言理解：DuplexJev v2.0（智子 v2）51.5，GPT-audio-1.5 40.9，GPT-Realtime-2.1 35.6">
-</p>
-<p align="center">
   <img src="docs/assets/v2/v1v2_zh.png" width="100%" alt="v1 到 v2：Full-Duplex-Bench 84.3 到 93.8，附和时抢话 34.5% 到 10.9%，工具调用 43% 到 49%，VoiceBench BBH 77.5 到 88.5">
 </p>
 
@@ -62,11 +59,15 @@
 |---|---|---|
 | 🧠 [**边说边想**](#边说边想) | 👂 [**听得出你怎么说**](#听得出你怎么说) | 👀 [**看得见**](#看得见) |
 | 🎙️ [**零样本克隆任意音色**](#零样本声音克隆) | 🛠️ [**调用你的工具 · Live 模式**](#live-模式兼容-openai-gpt-live) | 🎭 [**任意角色，还能微调**](#微调) |
-| 🌍 [**8 种语言**](#多语言) | 🔌 [**LiveKit · Pipecat · 酒馆**](#生态集成) | 📞 [**打电话给它：+1 650-547-4466**](#随时随地试用) |
+| 🌍 [**14 种语言**](#多语言) | 🔌 [**LiveKit · Pipecat · 酒馆**](#生态集成) | 📞 [**打电话给它：+1 650-547-4466**](#随时随地试用) |
 
 ### 边说边想
 
 马上开口，同时一条平行的思考流在推理，指引说出口的每一句。思考流可以和声音一起推给你的应用：
+
+<p align="center">
+  <img src="docs/assets/v2/think_demo.gif" width="100%" alt="实录：智子一边回答逻辑题，思考流（右侧面板、紫色轨道）一边并行">
+</p>
 
 ```python
 await ws.send(json.dumps({"type": "session.update", "session": {"extra_body": {"thought_events": True}}}))
@@ -77,9 +78,17 @@ await ws.send(json.dumps({"type": "session.update", "session": {"extra_body": {"
 
 声音直接进模型，不经过转文字：语气、情绪、重读哪个词、停顿、笑声、叹气。副语言理解 51.5，SOTA。
 
+<p align="center">
+  <img src="docs/assets/v2/paraling_zh.png" width="100%" alt="副语言理解：DuplexJev v2.0（智子 v2）51.5，GPT-audio-1.5 40.9，GPT-Realtime-2.1 35.6">
+</p>
+
 ### 看得见
 
 给它一张图或打开摄像头，直接聊看到的东西，照样边说边想：
+
+<p align="center">
+  <img src="docs/assets/v2/vision_demo_en.png" width="100%" alt="真实对话：智子 v2 看图读出图表内容并用语音回答">
+</p>
 
 ```python
 await ws.send(json.dumps({"type": "input_image_buffer.append", "image": base64_jpeg}))
@@ -157,13 +166,18 @@ Live 模式要用 32B 版，4B 版暂不支持委派。协议覆盖范围、key�
 
 用你自己的语言和它聊。智子实时语音会用你说的语言回答。
 
+**v2 实测（12-08）：**我们用日语、韩语、德语、法语、西班牙语、俄语、意大利语、葡萄牙语、越南语、泰语、阿拉伯语和粤语各问 v2 一个问题，十二种全部听懂、答对；其中韩语、法语、俄语、意大利语、葡萄牙语、越南语和阿拉伯语全程用提问的语言回答。加上中英文，一共 14 种语言。
+
+分语言：
+
 | 语言 | 状态 |
 |---|---|
 | 中文、英文 | 完整支持 |
 | 意大利语、德语、西班牙语、法语、葡萄牙语 | 可直接对话：发音清晰，基础问答正确率 80%–92%，多轮对话接近英语水平 |
 | 日语 | 日常对话可用：Flash 版（32B、4B）和 4B-E2E |
-| 俄语 | Flash 版可用 |
-| 韩语等 | 即将支持 |
+| 俄语 | Flash 版、v2 可用 |
+| 韩语 | v2 可直接对话 |
+| 越南语、阿拉伯语 | v2 可直接对话 |
 
 <sub>内部测试，2026 年 11 月：15 种语言各 20 道口语问题，另用 Omnilingua-AudioMC 测了 8 种语言的多轮对话（不含葡萄牙语）。2026 年 12 月日语复测：每个版本 90 道口语问题。日语是我们重点投入的语言，后续版本会持续加强。</sub>
 

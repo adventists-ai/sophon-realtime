@@ -48,9 +48,6 @@ A live podcast-style interview: eight questions, answered as they come. The purp
   <img src="docs/assets/v2/bba_en.png" width="100%" alt="Big Bench Audio: Sophon-Realtime v2 97.3, ahead of every OpenAI realtime voice model">
 </p>
 <p align="center">
-  <img src="docs/assets/v2/paraling_en.png" width="100%" alt="Paralinguistic understanding: DuplexJev v2.0 (Sophon v2) 51.5, GPT-audio-1.5 40.9, GPT-Realtime-2.1 35.6">
-</p>
-<p align="center">
   <img src="docs/assets/v2/v1v2_en.png" width="100%" alt="v1 to v2: Full-Duplex-Bench 84.3 to 93.8, mm-hm cut-ins 34.5% to 10.9%, tool calling 43% to 49%, VoiceBench BBH 77.5 to 88.5">
 </p>
 
@@ -62,11 +59,15 @@ One model, the whole voice stack. All of it runs in the [Space](https://huggingf
 |---|---|---|
 | 🧠 [**Thinks while it talks**](#thinks-while-it-talks) | 👂 [**Hears how you say it**](#hears-how-you-say-it) | 👀 [**Sees**](#sees) |
 | 🎙️ [**Clones any voice**](#zero-shot-voice-cloning) | 🛠️ [**Calls your tools · Live mode**](#live-mode-openai-gpt-live-compatible) | 🎭 [**Any character, fine-tuned**](#fine-tuning) |
-| 🌍 [**8 languages**](#languages) | 🔌 [**LiveKit · Pipecat · SillyTavern**](#integrations) | 📞 [**Call it: +1 650-547-4466**](#try-it-anywhere) |
+| 🌍 [**14 languages**](#languages) | 🔌 [**LiveKit · Pipecat · SillyTavern**](#integrations) | 📞 [**Call it: +1 650-547-4466**](#try-it-anywhere) |
 
 ### Thinks while it talks
 
 It answers right away while a parallel thinking stream reasons and steers every sentence. Stream the thought to your app next to the voice:
+
+<p align="center">
+  <img src="docs/assets/v2/think_demo.gif" width="100%" alt="Live recording: Sophon answers a logic puzzle while its thinking stream (purple lane, right panel) runs in parallel">
+</p>
 
 ```python
 await ws.send(json.dumps({"type": "session.update", "session": {"extra_body": {"thought_events": True}}}))
@@ -77,9 +78,17 @@ await ws.send(json.dumps({"type": "session.update", "session": {"extra_body": {"
 
 Audio goes straight into the model, no speech-to-text step: tone, emotion, which word you stress, pauses, laughs, sighs. Paralinguistic understanding 51.5, state of the art.
 
+<p align="center">
+  <img src="docs/assets/v2/paraling_en.png" width="100%" alt="Paralinguistic understanding: DuplexJev v2.0 (Sophon v2) 51.5, GPT-audio-1.5 40.9, GPT-Realtime-2.1 35.6">
+</p>
+
 ### Sees
 
 Show it a picture or turn on the camera and talk about what it sees, with the same think-while-talking:
+
+<p align="center">
+  <img src="docs/assets/v2/vision_demo_en.png" width="100%" alt="A real exchange: Sophon v2 reads a chart from a picture and answers by voice">
+</p>
 
 ```python
 await ws.send(json.dumps({"type": "input_image_buffer.append", "image": base64_jpeg}))
@@ -157,13 +166,18 @@ Adapt the brain (persona, tone, domain knowledge, tool use) with LoRA in [ms-swi
 
 Talk to it in your own language. Sophon-Realtime listens and answers in the language you speak.
 
+**v2, live check (Dec 8):** we asked v2 one question each in Japanese, Korean, German, French, Spanish, Russian, Italian, Portuguese, Vietnamese, Thai, Arabic and Cantonese. It understood and answered all twelve correctly, and replied fully in the asker's language in Korean, French, Russian, Italian, Portuguese, Vietnamese and Arabic. With Chinese and English, that is 14 languages.
+
+By language:
+
 | Language | Status |
 |---|---|
 | Chinese, English | Fully supported |
 | Italian, German, Spanish, French, Portuguese | Ready for conversation: clear speech, 80–92% of basic questions answered correctly, multi-turn quality close to English |
 | Japanese | Everyday conversation on the Flash builds (32B and 4B) and on 4B-E2E |
-| Russian | Available on the Flash build |
-| Korean and more | Coming soon |
+| Russian | Flash build and v2 |
+| Korean | v2, full replies in Korean |
+| Vietnamese, Arabic | v2, full replies in the language |
 
 <sub>Internal tests, November 2026: 15 languages × 20 spoken questions, plus multi-turn dialogues from Omnilingua-AudioMC in 8 languages (Portuguese not included). Japanese re-tested in December 2026 with 90 spoken questions on each build. Japanese is a priority language for us, and upcoming releases will keep improving it.</sub>
 
