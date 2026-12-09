@@ -4,6 +4,18 @@ One version number for the whole Sophon-Realtime v1 family: the code in this rep
 ModelScope (git tags with the same name) and the `sophon-realtime` package on PyPI. Each entry says which builds changed.
 Second digit: new features or new weights; third digit: fixes only.
 
+## Unreleased (2026-12-09): v2 open package update
+
+Hugging Face and ModelScope, `Sophon-Realtime-v2-29B` and `Sophon-Realtime-v2-29B-4bit`:
+
+- **Tool calling** in the v2 gateway: OpenAI Realtime function calling (`tools` in `session.update`, `function_call_output` back) and `tools` in `/v1/chat/completions`. With tools declared nothing is spoken until the model has decided; a call gets one short spoken line, and the answer is written from the result as a new response (before, the reply could start before the result arrived and ignore it). Full-Duplex-Bench v3, rule-only scoring: 42% vs 38% for the launch gateway.
+- **Live mode**: `bash serve.sh --live` starts the Live gateway (`live/`) on port P+3: GPT-Live at `/v1/live/sessions`, OpenAI Realtime at `/v1/realtime` for LiveKit and Pipecat.
+- **Vision** (pictures, camera frames) and **zero-shot voice cloning** (`voices/clone_<name>.wav`).
+- **Half duplex and typed text** (`turn_detection: null`, `input_audio_buffer.commit`, `conversation.item.create`, `response.create` / `response.cancel`) and `POST /v1/chat/completions`.
+- The vision files live in `vision/`; `serve.sh` lays them over `thinker/`, which stays the speech-only model (scripts that read `thinker/` work as before). `--no-vision` starts without pictures.
+- Needs `duplexjev-vllm==0.6.0`.
+- GGUF and MLX builds: typed text and voice cloning; no tools, Live mode or vision.
+
 ## v2.0.0 (2026-12-08): Sophon-Realtime v2
 
 A new generation, released alongside the v1 family (v1 code and weights are unchanged).

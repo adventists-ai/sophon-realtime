@@ -122,7 +122,7 @@ await ws.send(json.dumps({"type": "input_image_buffer.append", "image": base64_j
 
 ### Zero-shot voice cloning
 
-Give Sophon a few seconds of someone's voice and it talks to you in that voice, in real time. No fine-tuning, no restart, one GPU. Try it with v2 in the Space now: upload a 3–10 s clip. Self-hosted, it works in every build of the family (v2 with this week's update).
+Give Sophon a few seconds of someone's voice and it talks to you in that voice, in real time. No fine-tuning, no restart, one GPU. Try it with v2 in the Space now: upload a 3–10 s clip. Self-hosted, it works in every build of the family (v2 since the 12-09 update).
 
 https://github.com/user-attachments/assets/7f0627b0-fae4-4633-b412-88cb24942ab8
 
@@ -177,7 +177,9 @@ cd ../live && BUILD=tag PORT=8000 LIVE_PORT=8780 bash start_live.sh
 - **Automated check:** `python live_test.py --url ws://HOST:8780/v1/live/sessions` plays 14 recorded questions (7 that should be delegated, 7 that should not) against a mock backend and prints what was delegated and the time to first audio. On one H100 both engines delegated and answered all 7 lookups; first audio is about 0.3–0.6 s for direct answers and 0.6–0.8 s when delegating.
 - **Your own client:** connect to `ws://HOST:8780/v1/live/sessions` (GPT-Live) or `ws://HOST:8780/v1/realtime` (OpenAI Realtime, function calling).
 
-Live mode needs a 32B build: the 4B builds do not delegate yet. Protocol coverage, keys, the `say` extension, framework examples and limits: [live/README.md](live/README.md).
+**With v2.** The v2 open package (29B and 4-bit) has both. Tool calling works on the v2 gateway itself (OpenAI Realtime function calling, and `tools` in chat completions): with tools declared it says nothing until the model has decided, says one short line while the tool runs, and answers from the result in a new response. `bash serve.sh --live` also starts this Live gateway in front of it on port P+3 (GPT-Live at `/v1/live/sessions`, OpenAI Realtime at `/v1/realtime`). Details on the [model card](https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B#talking-to-it).
+
+In the v1 family, Live mode needs a 32B build: the 4B builds do not delegate yet. Protocol coverage, keys, the `say` extension, framework examples and limits: [live/README.md](live/README.md).
 
 ### Any character
 
@@ -229,7 +231,7 @@ By language:
 - **Phone:** +1 650-547-4466, answered by v2.
 - **API:** [api.adventists.ai/console](https://api.adventists.ai/console/), OpenAI Realtime events, 3 free hours.
 
-<sub>Vision, voice cloning, tool calling and Live mode come to the v2 open package with this week's update.</sub>
+<sub>Vision, voice cloning, tool calling and Live mode are all in the v2 open package (12-09 update; `bash serve.sh --live` for Live mode).</sub>
 
 ## News
 
@@ -325,8 +327,8 @@ cd Sophon-Realtime-v2-29B
 uv venv --python 3.12 venv && source venv/bin/activate
 uv pip install vllm==0.30.0 --torch-backend=auto
 uv pip install vllm-omni==0.30.0
-uv pip install duplexjev-vllm==0.5.1 aiohttp numpy
-./serve.sh --gpu 0 --port 8000
+uv pip install duplexjev-vllm==0.6.0 aiohttp numpy
+bash serve.sh --gpu 0 --port 8000          # add --live for Live mode (port 8003)
 ```
 
 When it prints `Sophon-Realtime v2 is ready: ws://0.0.0.0:8000/v1/realtime`, connect any OpenAI-Realtime-style client, or run `python client_example.py question.wav`. Start-up takes 3–5 minutes and warms up on its own. `--tts-gpu 1` puts the voice on a second GPU for faster first audio.

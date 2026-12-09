@@ -122,7 +122,7 @@ await ws.send(json.dumps({"type": "input_image_buffer.append", "image": base64_j
 
 ### 零样本声音克隆
 
-给智子几秒钟的录音，它就用这个声音和你实时对话。无需微调，无需重启，一张卡。现在就能在创空间用 v2 试：上传 3–10 秒的音频。自己部署时，智子家族每个版本都支持（v2 本周随开源包更新）。
+给智子几秒钟的录音，它就用这个声音和你实时对话。无需微调，无需重启，一张卡。现在就能在创空间用 v2 试：上传 3–10 秒的音频。自己部署时，智子家族每个版本都支持（v2 自 12-09 更新起）。
 
 https://github.com/user-attachments/assets/74bd6096-b6fc-4433-a1d7-d3e967107193
 
@@ -177,7 +177,9 @@ cd ../live && BUILD=tag PORT=8000 LIVE_PORT=8780 bash start_live.sh
 - **自动测试：** `python live_test.py --url ws://HOST:8780/v1/live/sessions` 会播放 14 条录好的问题（7 条应该委派、7 条不该委派），用模拟后端回答，打印每条是否委派和首包时间。单张 H100 上两个引擎 7 条查询都委派并答对；直接回答首包约 0.3–0.6 秒，委派时约 0.6–0.8 秒。
 - **接自己的客户端：** 连 `ws://HOST:8780/v1/live/sessions`（GPT-Live）或 `ws://HOST:8780/v1/realtime`（OpenAI Realtime，函数调用）。
 
-Live 模式要用 32B 版，4B 版暂不支持委派。协议覆盖范围、key、`say` 扩展、框架示例和已知局限见 [live/README_CN.md](live/README_CN.md)。
+**v2。** v2 开源包（29B 和 4bit）两者都有。工具调用直接在 v2 网关上用（OpenAI Realtime 函数调用，chat completions 也支持 `tools`）：声明了工具时，模型想好要不要调之前不出声；调用工具时先说一句短话，结果回来后另起一段按结果回答。`bash serve.sh --live` 会在它前面再起这个 Live 网关，端口 P+3（GPT-Live 协议 `/v1/live/sessions`，OpenAI Realtime `/v1/realtime`）。细节见[模型卡](https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-v2-29B)。
+
+v1 家族里，Live 模式要用 32B 版，4B 版暂不支持委派。协议覆盖范围、key、`say` 扩展、框架示例和已知局限见 [live/README_CN.md](live/README_CN.md)。
 
 ### 任意角色
 
@@ -229,7 +231,7 @@ Live 模式要用 32B 版，4B 版暂不支持委派。协议覆盖范围、key�
 - **电话：**+1 650-547-4466，由 v2 接听。
 - **API：**[api.adventists.cn/console](https://api.adventists.cn/console/)，OpenAI Realtime 事件格式，送 3 小时。
 
-<sub>视觉、音色克隆、工具调用和 Live 模式本周随 v2 开源包更新。</sub>
+<sub>视觉、音色克隆、工具调用和 Live 模式都已在 v2 开源包里（12-09 更新；Live 模式用 `bash serve.sh --live`）。</sub>
 
 ## 最新进展
 
@@ -325,8 +327,8 @@ export UV_DEFAULT_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple   # 国内加�
 uv venv --python 3.12 venv && source venv/bin/activate
 uv pip install vllm==0.30.0 --torch-backend=auto
 uv pip install vllm-omni==0.30.0
-uv pip install duplexjev-vllm==0.5.1 aiohttp numpy
-./serve.sh --gpu 0 --port 8000
+uv pip install duplexjev-vllm==0.6.0 aiohttp numpy
+bash serve.sh --gpu 0 --port 8000          # 加 --live 启动 Live 模式（端口 8003）
 ```
 
 看到 `Sophon-Realtime v2 is ready: ws://0.0.0.0:8000/v1/realtime` 就可以连接任何 OpenAI Realtime 风格的客户端，或运行 `python client_example.py question.wav`。启动约 3–5 分钟，会自动预热。加 `--tts-gpu 1` 把语音模型放到第二张卡上，开口更快。
