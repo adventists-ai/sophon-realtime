@@ -15,7 +15,8 @@
 <p align="center">
   <a href="https://www.modelscope.cn/studios/AdventistsAI/Sophon-Realtime-v2"><b>在线体验</b></a>（实时看到它在想什么）·
   <a href="https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-v2-29B">下载权重</a> ·
-  <a href="#快速上手">自己部署</a>
+  <a href="#快速上手">自己部署</a> ·
+  <a href="https://arxiv.org/abs/2612.12517">论文</a>
 </p>
 
 <p align="center">
@@ -26,6 +27,7 @@
   <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20v2--29B-Hugging%20Face-yellow" alt="v2-29B Hugging Face"></a>
   <a href="https://www.modelscope.cn/studios/AdventistsAI/Sophon-Realtime-v2"><img src="https://img.shields.io/badge/在线体验-魔搭创空间-22D3A6" alt="魔搭创空间"></a>
   <a href="https://huggingface.co/spaces/adventists-ai/Sophon-Realtime-v2"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Try%20it-Hugging%20Face%20Spaces-22D3A6" alt="Hugging Face Space"></a>
+  <a href="https://arxiv.org/abs/2612.12517"><img src="https://img.shields.io/badge/arXiv-2612.12517-b31b1b" alt="arXiv 2612.12517"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0"></a>
 </p>
 
@@ -235,14 +237,15 @@ v1 家族里，Live 模式要用 32B 版，4B 版暂不支持委派。协议覆�
 
 ## 最新进展
 
+- **2026-12-09 · 技术报告上线 arXiv**：《Speak Early, Commit Late》，讲清 v2 怎么边说边想。[arXiv:2612.12517](https://arxiv.org/abs/2612.12517)
 - **2026-12-08 · Sophon-Realtime v2**：边说边想，语音推理 97.1，一张显卡。[在线体验](https://www.modelscope.cn/studios/AdventistsAI/Sophon-Realtime-v2)
 - **2026-12-01 · 同一场考试，四个开源模型**：4B 在每项测试上都领先 Haru-4B、PersonaPlex-7B、Moshi。[结果](bench/compare_4b/README.md)
 - **2026-11-30 · 接入 LiveKit、Pipecat**：当智能体的语音，框架只多约 0.05 秒。[教程](docs/frameworks_CN.md)
 - **2026-11-29 · 4B 可以微调**，单卡约 12 GB。[微调指南](finetune/README_CN.md#7-4b-版sophon-realtime-4b-tag---flash---e2e)
-- **2026-11-24 · 浏览器里直接聊**，不用显卡、不用注册。[Hugging Face Space](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime)
 
 <details><summary>更早的进展</summary>
 
+- **2026-11-24 · 浏览器里直接聊**，不用显卡、不用注册。[Hugging Face Space](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime)
 - **2026-11-30 · 打电话体验**（v1）：+1 650-547-4466，拨通就能聊。
 - **2026-11-19 · 酒馆（SillyTavern）插件**：和角色实时通话。[sophon-sillytavern](https://github.com/adventists-ai/sophon-sillytavern)
 - **2026-11-18 · v1.5**：4B 上 24 GB 显卡（4 位）和 16 GB 的 Mac。[详情](#更小的机器)
@@ -309,7 +312,7 @@ v1 家族里，Live 模式要用 32B 版，4B 版暂不支持委派。协议覆�
 
 大脑跑在普通 vLLM 上，声音跑在 vLLM-Omni 上，一个小网关把两者编排起来，对外是 OpenAI Realtime 风格的 WebSocket。一条命令同时启动三者。
 
-以上图表都来自 Sophon-Realtime v2 技术报告《Speak Early, Commit Late》（Big Bench Audio，按说出口的语音判分）。对照实验和标题成绩不是同一次运行。
+以上图表都来自 Sophon-Realtime v2 技术报告[《Speak Early, Commit Late》](https://arxiv.org/abs/2612.12517)（Big Bench Audio，按说出口的语音判分）。对照实验和标题成绩不是同一次运行。
 
 </details>
 
@@ -552,6 +555,20 @@ E2E 版有两种部署方式，权重相同、声音相同：自研引擎（[doc
 ## 同一团队的其他项目
 
 - **[DuplexJev](https://github.com/adventists-ai/duplexjev/blob/main/README_CN.md)**：语音大模型一次前向，回答语音智能体需要的所有判断（说完没、打断、情绪、重音），只要 92 毫秒。
+
+## 引用
+
+```bibtex
+@misc{jin2026speakearly,
+  title         = {Speak Early, Commit Late: An Anchor-Producer Architecture for Thinking While Speaking in a Full-Duplex Voice Model},
+  author        = {Jin, Jie and Ma, Ziyin and Yin, Min and Chen, Jinyu and Song, Haigang and Zhang, Zhaoyi and Yang, Shude and Yao, Yu},
+  year          = {2026},
+  eprint        = {2612.12517},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CL},
+  url           = {https://arxiv.org/abs/2612.12517}
+}
+```
 
 ## 许可
 

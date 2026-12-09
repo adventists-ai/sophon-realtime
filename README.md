@@ -15,7 +15,8 @@
 <p align="center">
   <a href="https://huggingface.co/spaces/adventists-ai/Sophon-Realtime-v2"><b>Try it in your browser</b></a> (watch its thinking live) ·
   <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B">Weights</a> ·
-  <a href="#quick-start">Run it yourself</a>
+  <a href="#quick-start">Run it yourself</a> ·
+  <a href="https://arxiv.org/abs/2612.12517">Paper</a>
 </p>
 
 <p align="center">
@@ -26,6 +27,7 @@
   <a href="https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-v2-29B"><img src="https://img.shields.io/badge/v2--29B-ModelScope-624aff" alt="v2-29B on ModelScope"></a>
   <a href="https://huggingface.co/spaces/adventists-ai/Sophon-Realtime-v2"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Try%20it-Hugging%20Face%20Spaces-22D3A6" alt="Try it on Hugging Face Spaces"></a>
   <a href="https://www.modelscope.cn/studios/AdventistsAI/Sophon-Realtime-v2"><img src="https://img.shields.io/badge/Try%20it-ModelScope-22D3A6" alt="Try it on ModelScope"></a>
+  <a href="https://arxiv.org/abs/2612.12517"><img src="https://img.shields.io/badge/arXiv-2612.12517-b31b1b" alt="arXiv 2612.12517"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0"></a>
 </p>
 
@@ -235,15 +237,16 @@ By language:
 
 ## News
 
+- **2026-12-09 · Technical report on arXiv:** *Speak Early, Commit Late*, how v2 thinks while it talks. [arXiv:2612.12517](https://arxiv.org/abs/2612.12517)
 - **2026-12-08 · Sophon-Realtime v2:** thinks while it talks, 97.1 on Big Bench Audio, sees, clones voices, calls your tools; one GPU. [Try it](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime-v2) · [Demo video](https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B/resolve/main/assets/Sophon-Realtime-v2_demo_en.mp4)
 - **2026-12-08 · Call v2:** +1 650-547-4466, the phone line now answers with v2.
 - **2026-12-01 · Same exam, four open models:** the 4B leads Haru-4B, PersonaPlex-7B and Moshi on every test. [Results](bench/compare_4b/README.md)
 - **2026-11-30 · LiveKit and Pipecat:** use Sophon as your agent's voice, about 0.05 s added. [Guide](docs/frameworks.md)
 - **2026-11-29 · Fine-tune the 4B** on one GPU (~12 GB). [Guide](finetune/README.md#7-4b-builds-sophon-realtime-4b-tag---flash---e2e)
-- **2026-11-24 · Try it in your browser**, no GPU, no sign-up. [Hugging Face Space](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime)
 
 <details><summary>Older news</summary>
 
+- **2026-11-24 · Try it in your browser**, no GPU, no sign-up. [Hugging Face Space](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime)
 - **2026-11-30 · Call it:** +1 650-547-4466, just dial and talk (v1).
 - **2026-11-19 · SillyTavern plugin:** call your character in real time. [sophon-sillytavern](https://github.com/adventists-ai/sophon-sillytavern)
 - **2026-11-18 · v1.5:** the 4B on a 24 GB GPU (4-bit) or a 16 GB Mac. [Details](#smaller-machines)
@@ -310,7 +313,7 @@ If you adapt the model, keep each training sample's reasoning consistent with it
 
 The brain runs on plain vLLM, the voice on vLLM-Omni, and a small gateway orchestrates both behind an OpenAI-Realtime-style WebSocket. One command starts all three.
 
-All figures come from the Sophon-Realtime v2 technical report, *Speak Early, Commit Late* (Big Bench Audio, judged on the spoken audio). The controlled comparison is a separate run from the headline score.
+All figures come from the Sophon-Realtime v2 technical report, [*Speak Early, Commit Late*](https://arxiv.org/abs/2612.12517) (Big Bench Audio, judged on the spoken audio). The controlled comparison is a separate run from the headline score.
 
 </details>
 
@@ -552,6 +555,20 @@ E2E can be served in two ways, with the same weights and the same voice: by our 
 ## From the same team
 
 - **[DuplexJev](https://github.com/adventists-ai/duplexjev)**: one forward pass of a speech LLM answers every decision a voice agent needs (turn end, interruption, emotion, stress), in 92 ms.
+
+## Citation
+
+```bibtex
+@misc{jin2026speakearly,
+  title         = {Speak Early, Commit Late: An Anchor-Producer Architecture for Thinking While Speaking in a Full-Duplex Voice Model},
+  author        = {Jin, Jie and Ma, Ziyin and Yin, Min and Chen, Jinyu and Song, Haigang and Zhang, Zhaoyi and Yang, Shude and Yao, Yu},
+  year          = {2026},
+  eprint        = {2612.12517},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CL},
+  url           = {https://arxiv.org/abs/2612.12517}
+}
+```
 
 ## License
 
