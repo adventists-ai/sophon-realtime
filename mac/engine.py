@@ -372,6 +372,25 @@ class Session:
         self.jobs.put(("stop", None))
         if self.spk is not None: self.spk_q.put((-1, np.zeros(0, np.float32)))
 
+    def interrupt(self):
+        """Stop the reply in progress because the client asked (a Realtime response.cancel), the way a barge-in stops it: what was already
+        played stays in the history as the answer, cut. False when there is nothing to stop (no reply, already stopped, or played out)."""
+        with self.lock:
+            r = self.reply; now = time.time()
+            if r is None or r["cancel"] or (r["done"] and r["t_out"] is not None and now - r["t_out"] - 0.25 >= r["gen_s"] - 0.3): return False
+            played = max(0.0, now - r["t_out"] - 0.25) if r["t_out"] is not None else 0.0
+            frac = max(0.0, min(1.0, played / max(r["gen_s"], 1e-3)))
+            r["cancel"] = True; r["cut"] = (played, frac); self.play(None)
+            if r.get("resume") is None and r["t_out"] is not None:
+                txt = r.get("text") or ""; said = txt[: int(len(txt) * frac)]
+                if r.get("entry") is not None and not r.get("followup"): self.history = [h for h in self.history if h is not r["entry"]]   # by identity
+                if r["done"]:
+                    a16 = r.get("a16"); a16 = a16[: int(played * SR)] if a16 is not None and played > 0.5 else None
+                    self._commit(r, a16, said + "……（被用户打断）")
+                self.last_said = said; self.cut = {"t": now, "r": r}
+            self.ev("client_cancel", played_s=round(played, 2))
+        return True
+
     def _speaker_worker(self):
         """Compares the voice of the utterance in progress with the owner's, off the model worker's thread (which may be busy for
         seconds with a reply). The first voice heard after connecting is the owner's; it is the one that said the wake word."""
