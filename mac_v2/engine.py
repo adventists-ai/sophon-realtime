@@ -12,6 +12,7 @@ from mlx_lm.models.cache import make_prompt_cache
 from mlx_audio.tts.utils import load_model as tts_load
 from mlx_ear import load_ear, embed_audio
 from charstream import StreamTTS
+from lang_tag import tts_lang_of
 E_ = os.environ.get; HERE = os.path.dirname(os.path.abspath(__file__))
 SR = 16000; LET = "ABCDEFGHIJ"
 MINI_AB = {"zh": "用户说完了吗？A. 说完了 B. 没说完 只答字母。", "en": "Has the user finished? A. finished B. not finished Letter only."}
@@ -147,7 +148,7 @@ class Brain:
             clone_voice(s.tts, next(p for p in (f"{root}/speaker_encoder.safetensors", f"{HERE}/speaker_encoder.safetensors") if os.path.exists(p)), voice); voice = "chelsie"
         s.cw = open(ex(f"{root}/chat_template_cowork.jinja", f"{HERE}/chat_template_cowork.jinja", f"{HERE}/DuplexJev-27B/chat_template_cowork.jinja")).read()
         s.SYS = sys_prompt if (sys_prompt and not os.path.exists(sys_prompt)) else open(sys_prompt or ex(f"{root}/system_{lang}.txt", f"{root}/system_en.txt", f"{HERE}/system_en.txt")).read().strip()
-        s.lang = lang; s.voice = voice; s.tts_lang = "chinese" if lang == "zh" else "english"; s.FILL = FILL.get(lang, FILL["en"])
+        s.lang = lang; s.voice = voice; s.tts_lang = {"zh": "chinese", "de": "german"}.get(lang, "english"); s.FILL = FILL.get(lang, FILL["en"])   # tts_lang: a reply's default codec tag (tts_lang_of)
         s.AUD = s.tok.convert_tokens_to_ids("<|audio|>"); s.EOS = {s.tok.convert_tokens_to_ids("<|im_end|>"), s.tok.eos_token_id}; s.LID = [s.tok.encode(c, add_special_tokens=False)[0] for c in LET[:4]]
         U = s.U = {"role": "user", "content": "<|audio|>"}; S_ = {"role": "system", "content": s.SYS}
         s.sysc = make_prompt_cache(s.lm); s.fwd(s.sysc, s.enc(s.tpl([S_, U], add_generation_prompt=False).split("<|audio|>")[0]))
@@ -281,6 +282,12 @@ class Brain:
         tdone = lambda: th is not None and (th["done"] or th["closed"])
         st = StreamTTS(s.tts, s.voice, s.tts_lang, temperature=0.7, chunk_s=STREAM_S) if CHARSTREAM else None; seg = {"n": 0, "segs": 0}
         ahead = lambda: (buf_end - time.time()) if buf_end else 0.0
+        tl = s.tts_lang; tags = []          # codec tag of the latest segment: starts at the load language, then sticky within the reply
+        def tag():
+            """the open segment's codec tag, from its own text, set just before its prefill (by then a later segment holds its whole
+            sentence; the streamed first one holds its first clause)"""
+            nonlocal tl
+            if st is not None and not st.started: tl = tts_lang_of(st.text, tl); st.lang = tl
         def play(gen):
             nonlocal buf_end, first
             for a in gen:
@@ -289,7 +296,7 @@ class Brain:
                 if first is None: first = now
                 buf_end = max(now, buf_end or now) + len(a) / sr; emit(a)
         def seg_close():
-            if st is not None and st.open_: play(st.finish(ahead)); seg["n"] = 0
+            if st is not None and st.open_: tag(); play(st.finish(ahead)); seg["n"] = 0; tags.append(tl)
         def wait_think(max_s):
             seg_close()
             t = time.time()
@@ -325,10 +332,11 @@ class Brain:
                 # synthesised in one go once it is complete: commas no longer restart the voice, full stops do (where people pause anyway).
                 # Only the very first sentence is streamed while it is being written, for the first-audio latency.
                 if re.search(r"[.!?。！？]\W*$", raw) or (SEG_MAX > 0 and seg["n"] >= SEG_MAX): seg_close()
-                elif first is None: play(st.run(ahead, TTS_AHEAD))
+                elif first is None: tag(); play(st.run(ahead, TTS_AHEAD))
             elif spoken and not cancelled():
                 d = 0.0
-                for r in s.tts.generate(text=spoken, voice=s.voice, lang_code=s.tts_lang, stream=True, streaming_interval=STREAM_S, temperature=0.7, max_tokens=1500):
+                tl = tts_lang_of(spoken, tl); tags.append(tl)
+                for r in s.tts.generate(text=spoken, voice=s.voice, lang_code=tl, stream=True, streaming_interval=STREAM_S, temperature=0.7, max_tokens=1500):
                     if cancelled(): break
                     a = np.array(r.audio)
                     if first is None: first = time.time()
@@ -343,6 +351,7 @@ class Brain:
             if eos or len(said) > 2500: break
         if not cancelled(): seg_close()
         th = th or dict(ntok=0, cut=False, text="")
+        info["tts_langs"] = tags            # one codec tag per synthesized segment (per clause without CHARSTREAM)
         info.update(first_audio=round(first - T0, 3) if first else None, segments=seg["segs"], clauses=ncl, nend=nend, fill=fill, thought_tokens=th["ntok"], cut=th["cut"], t_thought_done=round(th["t_done"] - T0, 2) if th.get("t_done") else None,
                     t_reply_done=round(time.time() - T0, 2), t_playback_end=round((buf_end or time.time()) - T0, 2), reply=said, thought=th["text"][-600:]); return info
 
