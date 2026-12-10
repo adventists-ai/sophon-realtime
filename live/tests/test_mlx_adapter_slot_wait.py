@@ -93,5 +93,15 @@ class SlotWait(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(b._owns); self.assertFalse(mlx_adapter.MlxEngine.busy)
 
 
+    async def test_a_worker_that_does_not_stop_is_logged(self):
+        class Stuck(FakeSession):
+            def __init__(self, *a, **kw): self.stopped = threading.Event()
+        with mock.patch.object(sys.modules["engine"], "Session", Stuck), mock.patch.object(mlx_adapter, "CLOSE_WAIT_S", 0.05):
+            a = mlx_adapter.MlxAdapter(); await a.start(**self.KW)
+            with self.assertLogs("sophon_live.mlx", "WARNING") as logs:
+                await a.close()
+        self.assertTrue(any("has not stopped" in m for m in logs.output), logs.output)
+        self.assertFalse(mlx_adapter.MlxEngine.busy)
+
 if __name__ == "__main__":
     unittest.main()

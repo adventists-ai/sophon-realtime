@@ -21,6 +21,7 @@ FR = 320                                     # the Mac engine takes 20 ms frames
 MLX_ASR_DEFAULT = "mlx-community/Qwen3-ASR-0.6B-8bit"
 # how long a tool call may take before the engine answers it with an error itself; an agent consult can take half a minute
 TOOL_TIMEOUT_S = float(os.environ.get("SOPHON_LIVE_TOOL_TIMEOUT", "120"))
+CLOSE_WAIT_S = 15.0                            # close() waits this long for the conversation's worker to stop
 
 
 def _slot_wait_s() -> float:
@@ -173,7 +174,9 @@ class MlxAdapter:
         self._closed = True
         if self.sess is not None:
             self.sess.close()
-            await asyncio.to_thread(self.sess.stopped.wait, 15)       # the model is shared: the next conversation waits for this worker
+            stopped = await asyncio.to_thread(self.sess.stopped.wait, CLOSE_WAIT_S)   # the model is shared: the next conversation waits for this worker
+            if not stopped:
+                log.warning("mac engine: the conversation's worker has not stopped after %.0f s; releasing the slot anyway", CLOSE_WAIT_S)
         if self._owns:
             MlxEngine.busy = False
             MlxEngine.free.set()

@@ -115,5 +115,17 @@ class Slot(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.start(self.session()), "session.updated")
 
 
+    async def test_a_failed_engine_close_is_logged_even_when_the_caller_was_cancelled(self):
+        a = self.session()
+        self.assertEqual(await self.start(a), "session.updated")
+        async def failing_close():
+            await asyncio.sleep(0.05); raise RuntimeError("worker gone")
+        a.engine.close = failing_close
+        with self.assertLogs("sophon_live.realtime", "WARNING") as logs:
+            t = asyncio.create_task(a.close()); await asyncio.sleep(0.01); t.cancel()
+            await asyncio.gather(t, return_exceptions=True)
+            await asyncio.sleep(0.1)
+        self.assertTrue(any("engine close failed" in m for m in logs.output), logs.output)
+
 if __name__ == "__main__":
     unittest.main()

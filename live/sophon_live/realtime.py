@@ -752,6 +752,10 @@ class RealtimeSession:
                 if "closed" in (e.get("message") or ""):
                     await self.error("engine connection lost", "server_error"); await self.close(); return
 
+    def _engine_close_done(self, fut: asyncio.Future) -> None:
+        if not fut.cancelled() and fut.exception() is not None:
+            log.warning("realtime %s: engine close failed: %r", self.id, fut.exception())
+
     async def close(self) -> None:
         if self.closing:                                       # not self.closed: send() sets that on a dead socket, and the engine must still close
             return
@@ -769,5 +773,7 @@ class RealtimeSession:
                 if r.get(k) is not None:
                     r[k].cancel(); r[k] = None
         if self.engine is not None:
-            await asyncio.shield(self.engine.close())          # a cancelled caller still lets the engine stop and give back its slot
+            closing = asyncio.ensure_future(self.engine.close())
+            closing.add_done_callback(self._engine_close_done)  # seen even when the caller below was cancelled
+            await asyncio.shield(closing)                      # a cancelled caller still lets the engine stop and give back its slot
         log.info("realtime %s closed", self.id)
