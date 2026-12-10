@@ -2,14 +2,14 @@
 
 [OpenClaw](https://github.com/openclaw/openclaw) Talk can use Sophon's OpenAI Realtime face (`/v1/realtime`) as its voice. Sophon listens, takes turns and speaks. When the caller asks for something that needs OpenClaw (calendar, mail, files, the web), Sophon calls OpenClaw's `openclaw_agent_consult` tool, and OpenClaw's agent does the work and hands back the answer to speak.
 
-Tested with OpenClaw 2026.11.12 and the 32B Flash 4-bit build on a Mac Studio (M5 Max, 128 GB): scripted Realtime sessions, and two Talk sessions with a human voice and headphones, one from OpenClaw's browser client (Control UI) on a phone and one from the OpenClaw iOS app. In both, a calendar question was handed to OpenClaw's agent and the answer spoken. The GPU engines speak the same protocol but were not tested with OpenClaw, and their plugins still ask for tool calls with the lead-in wording that the Mac build changed (see #32).
+Tested with OpenClaw 2026.11.12 and the 32B Flash 4-bit build on a Mac Studio (M5 Max, 128 GB): scripted Realtime sessions, and two Talk sessions with a human voice and headphones, one from OpenClaw's browser client (Control UI) on a phone and one from the OpenClaw iOS app. In both, a calendar question was handed to OpenClaw's agent and the answer spoken. The GPU engines speak the same protocol but were not tested with OpenClaw, and their plugins still ask for tool calls with the lead-in wording that the Mac build changed in #31 (see #32).
 
 ## What you need
 
-- **Model:** the 32B build. The 4B builds don't call tools (see the README and #20), and without tool calls Talk has no agent behind it.
+- **Model:** the v1 32B build. The 4B builds don't call tools (see the README and #20), and without tool calls Talk has no agent behind it. v2 isn't covered here yet, neither its MLX build nor the GPU release.
 - **A Mac:** Apple silicon, macOS 14 or later, at least 32 GB of unified memory (36 GB or more recommended), and about 30 GB of free disk. The model uses about 24 to 26 GB while it is loaded, for as long as the gateway runs, not only during a call. Don't run it beside another large local model unless the memory adds up.
 - **OpenClaw:** a running OpenClaw gateway that can reach the Mac over the network (a LAN or a VPN such as Tailscale), and Talk working from OpenClaw's browser client (Control UI).
-- **Sophon code:** a checkout with the Mac tool calling (#31), the Mac Live adapter (#33) and the Realtime-face fixes (#29).
+- **Sophon code:** `main` at 174fb6b (10 Dec 2026) or later. It has the Mac tool calling, the Mac Live adapter and the Realtime-face fixes this page relies on.
 
 ## 1. Install Sophon on the Mac
 
@@ -103,7 +103,7 @@ openclaw config patch --file sophon-talk.json5
 
 | What you see | Likely cause | What to do |
 |---|---|---|
-| Sophon says "Let me check that." and nothing happens | old tool wording (the model ends its turn after the phrase) | use a build with #31; don't set `SOPHON_TOOL_STYLE=leadin` |
+| Sophon says "Let me check that." and nothing happens | old tool wording (the model ends its turn after the phrase) | update to current `main`; don't set `SOPHON_TOOL_STYLE=leadin` |
 | Talk won't connect: 401 | key missing or different | the same key in `realtime.keys` and in OpenClaw's `apiKey` |
 | Talk won't connect: 403 | an Origin header Sophon doesn't allow | OpenClaw's relay sends none; if a client does, set `SOPHON_LIVE_ALLOW_ORIGINS` to that exact origin |
 | The first answer takes several seconds | the first reply after loading the model warms it up | expected; later replies start in about half a second |
@@ -111,6 +111,6 @@ openclaw config patch --file sophon-talk.json5
 | Talk won't connect at all | gateway not running, wrong `LIVE_HOST`, or a firewall | `curl http://<sophon-host>:8780/health` from the OpenClaw host |
 | Session refused while another is open | one conversation at a time | close the other client (a phone app can hold it) |
 | The answer after a long consult never comes | consult took longer than the tool timeout | raise `SOPHON_LIVE_TOOL_TIMEOUT` |
-| Sophon keeps talking after you interrupt | missing Realtime-face fixes | use a build with #29 |
+| Sophon keeps talking after you interrupt | missing Realtime-face fixes | update to current `main` |
 | Start fails offline looking for a model | transcript model not downloaded | run the `hf download` line from step 1 once |
 | No tool calls at all | the 4B build | use the 32B |
