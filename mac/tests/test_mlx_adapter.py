@@ -1,6 +1,7 @@
 """MlxAdapter (live/sophon_live/mlx_adapter.py) against a stand-in for the Mac engine: no MLX or weights needed.
 Run from the repository root: python3 -m unittest discover -s mac/tests -q"""
 import asyncio, concurrent.futures, importlib.util, json, os, sys, threading, types, unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 try:
@@ -87,7 +88,7 @@ class MlxAdapterTest(unittest.TestCase):
     def test_one_conversation_at_a_time(self):
         self.started()
         b = self.m.MlxAdapter()
-        with self.assertRaises(RuntimeError):
+        with mock.patch.dict(os.environ, {"SOPHON_LIVE_SLOT_WAIT_S": "0"}), self.assertRaises(RuntimeError):   # refused without sitting out the slot wait
             self.run_(b.start(instructions="", voice="alloy", lang="en", tools=[], history=[]))
 
     def test_tool_call_and_reply_events(self):
