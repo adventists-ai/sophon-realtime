@@ -404,6 +404,7 @@ class Session:
     def _worker(self):
         while True:
             kind, arg = self.jobs.get()
+            if kind == "stop": return
             try:
                 if kind == "check" and arg[7] != self.sgen:
                     continue                                       # the user spoke again or a reply already started: this check is stale, skip it
