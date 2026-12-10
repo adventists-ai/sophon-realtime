@@ -28,6 +28,7 @@
   <a href="https://www.modelscope.cn/studios/AdventistsAI/Sophon-Realtime-v2"><img src="https://img.shields.io/badge/在线体验-魔搭创空间-22D3A6" alt="魔搭创空间"></a>
   <a href="https://huggingface.co/spaces/adventists-ai/Sophon-Realtime-v2"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Try%20it-Hugging%20Face%20Spaces-22D3A6" alt="Hugging Face Space"></a>
   <a href="https://arxiv.org/abs/2612.12517"><img src="https://img.shields.io/badge/arXiv-2612.12517-b31b1b" alt="arXiv 2612.12517"></a>
+  <a href="https://arxiv.org/abs/2612.14317"><img src="https://img.shields.io/badge/arXiv-2612.14317-b31b1b" alt="arXiv 2612.14317"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0"></a>
 </p>
 
@@ -237,6 +238,7 @@ v1 家族里，Live 模式要用 32B 版，4B 版暂不支持委派。协议覆�
 
 ## 最新进展
 
+- **2026-12-10 · 第二篇论文上线 arXiv**：《Easy to Reconstruct, Hard to Generate》，讲语音模型该生成什么样的目标。[arXiv:2612.14317](https://arxiv.org/abs/2612.14317)
 - **2026-12-09 · 技术报告上线 arXiv**：《Speak Early, Commit Late》，讲清 v2 怎么边说边想。[arXiv:2612.12517](https://arxiv.org/abs/2612.12517)
 - **2026-12-08 · Sophon-Realtime v2**：边说边想，语音推理 97.1，一张显卡。[在线体验](https://www.modelscope.cn/studios/AdventistsAI/Sophon-Realtime-v2)
 - **2026-12-01 · 同一场考试，四个开源模型**：4B 在每项测试上都领先 Haru-4B、PersonaPlex-7B、Moshi。[结果](bench/compare_4b/README.md)
@@ -567,6 +569,16 @@ E2E 版有两种部署方式，权重相同、声音相同：自研引擎（[doc
   archivePrefix = {arXiv},
   primaryClass  = {cs.CL},
   url           = {https://arxiv.org/abs/2612.12517}
+}
+
+@misc{jin2026writability,
+  title         = {Easy to Reconstruct, Hard to Generate: Measuring the Writability of Speech Generation Targets},
+  author        = {Jin, Jie and Ma, Ziyin and Yin, Min and Chen, Jinyu and Song, Haigang and Zhang, Zhaoyi and Yang, Shude and Yao, Yu},
+  year          = {2026},
+  eprint        = {2612.14317},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CL},
+  url           = {https://arxiv.org/abs/2612.14317}
 }
 ```
 

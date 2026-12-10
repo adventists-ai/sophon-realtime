@@ -28,6 +28,7 @@
   <a href="https://huggingface.co/spaces/adventists-ai/Sophon-Realtime-v2"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Try%20it-Hugging%20Face%20Spaces-22D3A6" alt="Try it on Hugging Face Spaces"></a>
   <a href="https://www.modelscope.cn/studios/AdventistsAI/Sophon-Realtime-v2"><img src="https://img.shields.io/badge/Try%20it-ModelScope-22D3A6" alt="Try it on ModelScope"></a>
   <a href="https://arxiv.org/abs/2612.12517"><img src="https://img.shields.io/badge/arXiv-2612.12517-b31b1b" alt="arXiv 2612.12517"></a>
+  <a href="https://arxiv.org/abs/2612.14317"><img src="https://img.shields.io/badge/arXiv-2612.14317-b31b1b" alt="arXiv 2612.14317"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0"></a>
 </p>
 
@@ -237,6 +238,7 @@ By language:
 
 ## News
 
+- **2026-12-10 · Second paper on arXiv:** *Easy to Reconstruct, Hard to Generate*, which speech target a voice model should write. [arXiv:2612.14317](https://arxiv.org/abs/2612.14317)
 - **2026-12-09 · Technical report on arXiv:** *Speak Early, Commit Late*, how v2 thinks while it talks. [arXiv:2612.12517](https://arxiv.org/abs/2612.12517)
 - **2026-12-08 · Sophon-Realtime v2:** thinks while it talks, 97.1 on Big Bench Audio, sees, clones voices, calls your tools; one GPU. [Try it](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime-v2) · [Demo video](https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B/resolve/main/assets/Sophon-Realtime-v2_demo_en.mp4)
 - **2026-12-08 · Call v2:** +1 650-547-4466, the phone line now answers with v2.
@@ -567,6 +569,16 @@ E2E can be served in two ways, with the same weights and the same voice: by our 
   archivePrefix = {arXiv},
   primaryClass  = {cs.CL},
   url           = {https://arxiv.org/abs/2612.12517}
+}
+
+@misc{jin2026writability,
+  title         = {Easy to Reconstruct, Hard to Generate: Measuring the Writability of Speech Generation Targets},
+  author        = {Jin, Jie and Ma, Ziyin and Yin, Min and Chen, Jinyu and Song, Haigang and Zhang, Zhaoyi and Yang, Shude and Yao, Yu},
+  year          = {2026},
+  eprint        = {2612.14317},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CL},
+  url           = {https://arxiv.org/abs/2612.14317}
 }
 ```
 
