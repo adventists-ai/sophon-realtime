@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import sys
+import threading
 import uuid
 
 import numpy as np
@@ -20,6 +21,17 @@ FR = 320                                     # the Mac engine takes 20 ms frames
 MLX_ASR_DEFAULT = "mlx-community/Qwen3-ASR-0.6B-8bit"
 # how long a tool call may take before the engine answers it with an error itself; an agent consult can take half a minute
 TOOL_TIMEOUT_S = float(os.environ.get("SOPHON_LIVE_TOOL_TIMEOUT", "120"))
+CLOSE_WAIT_S = 15.0                            # close() waits this long for the conversation's worker to stop
+
+
+def _slot_wait_s() -> float:
+    """How long start() waits for the previous conversation to give the model back: SOPHON_LIVE_SLOT_WAIT_S, default 20 s, longer
+    than the 15 s MlxAdapter.close() gives the worker to stop. Read at each start, so a change needs no restart."""
+    try:
+        return float(os.environ.get("SOPHON_LIVE_SLOT_WAIT_S", "20"))
+    except ValueError:
+        log.warning("SOPHON_LIVE_SLOT_WAIT_S is not a number: waiting 20 s")
+        return 20.0
 
 
 class MlxEngine:
@@ -27,6 +39,7 @@ class MlxEngine:
     brain = None
     lang = None
     busy = False
+    free = threading.Event()                    # set whenever a conversation gives the model back
 
     @classmethod
     def load(cls, root: str, lang: str, voice: str) -> None:
@@ -57,6 +70,15 @@ class MlxAdapter:
         if MlxEngine.brain is None:
             raise RuntimeError("the Mac engine is not loaded")
         if MlxEngine.busy:
+            # a reconnect right after a close: the previous conversation's worker may still be finishing its last job, so wait
+            # (bounded) for it to give the model back instead of refusing the new session at once
+            wait_s = _slot_wait_s()
+            log.info("mac engine: waiting up to %.1f s for the previous conversation to give the model back", wait_s)
+            MlxEngine.free.clear()
+            await asyncio.to_thread(MlxEngine.free.wait, wait_s)
+        if self._closed:                          # the session was closed while it waited: it must not take the model
+            raise RuntimeError("the session closed while waiting for the Mac engine")
+        if MlxEngine.busy:
             raise RuntimeError("the Mac engine holds one conversation at a time")
         MlxEngine.busy = self._owns = True
         if lang != MlxEngine.lang:
@@ -84,7 +106,8 @@ class MlxAdapter:
         if x is None:
             self._put({"t": "cancel"})
         else:
-            self._put({"t": "audio", "pcm": np.asarray(x, np.float32), "sr": 24000, "rid": self._rid_now()})
+            self._spoke_rid = self._rid_now()      # this reply has sound: it is not a call-only response
+            self._put({"t": "audio", "pcm": np.asarray(x, np.float32), "sr": 24000, "rid": self._spoke_rid})
 
     def _log(self, m: str) -> None:
         e = json.loads(m)
@@ -99,8 +122,23 @@ class MlxAdapter:
     def _on_text(self, delta: str) -> None:      # the spoken text as it is written, ahead of the audio (the gateway releases it as the audio plays)
         self._put({"t": "text", "delta": delta, "rid": self._rid_now()})
 
-    def _on_tool_call(self, call: dict) -> None:
-        self._put({"t": "tool_call", "call_id": call["id"], "name": call["name"], "arguments": call["arguments"]})
+    def _on_tool_call(self, call: dict) -> None:   # the engine's worker thread, as the call is emitted
+        rid = self._rid_now()                     # the reply that carried the call, so the gateway can match its end
+        self._put({"t": "tool_call", "call_id": call["id"], "name": call["name"], "arguments": call["arguments"], "rid": rid})
+        if self._call_first() and getattr(self, "_spoke_rid", None) != rid:   # only a call-only reply is ended early
+            # call-first: the engine decided before speaking and now waits for the tool result; its answer comes as a new reply, so
+            # nothing more is said in this one and the gateway ends the call's response now instead of after its 1.5 s wait
+            self._put({"t": "call_response_end", "rid": rid})
+
+    def _call_first(self) -> bool:
+        """True when the engine speaks only after a call's result (call-first). False in the lead-in style, which may speak after the
+        call: no call_response_end then, and the gateway keeps its 1.5 s wait. SOPHON_LIVE_CALL_END=1 / 0 forces it; otherwise it
+        follows SOPHON_TOOL_STYLE as mac/tools.py does ("first", the default, is call-first; "leadin" is not)."""
+        v = os.environ.get("SOPHON_LIVE_CALL_END", "")
+        if v in ("0", "1"):
+            return v == "1"
+        # mac/tools.py picks the call wording from SOPHON_TOOL_STYLE: "first" (default) calls before any words, "leadin" may speak first
+        return os.environ.get("SOPHON_TOOL_STYLE", "first") != "leadin"
 
     # ----------------------------------------------------------------------------------------------------------------------- gateway to engine
     async def send_audio(self, f32: np.ndarray) -> None:
@@ -136,9 +174,13 @@ class MlxAdapter:
         self._closed = True
         if self.sess is not None:
             self.sess.close()
-            await asyncio.to_thread(self.sess.stopped.wait, 15)       # the model is shared: the next conversation waits for this worker
+            stopped = await asyncio.to_thread(self.sess.stopped.wait, CLOSE_WAIT_S)   # the model is shared: the next conversation waits for this worker
+            if not stopped:
+                log.warning("mac engine: the conversation's worker has not stopped after %.0f s; releasing the slot anyway", CLOSE_WAIT_S)
         if self._owns:
             MlxEngine.busy = False
+            MlxEngine.free.set()
+            log.info("mac engine: conversation slot released")
 
 
 class MlxASR:
