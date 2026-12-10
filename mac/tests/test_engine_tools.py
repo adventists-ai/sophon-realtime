@@ -1,6 +1,7 @@
 """Tool round trips through Session with a scripted stand-in for the model (no weights are loaded). Needs MLX (Apple silicon) to import
 engine.py, so it is skipped elsewhere. Run from the repository root: python3 -m unittest discover -s mac/tests -q"""
 import concurrent.futures, json, os, queue, sys, threading, time, types, unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 try:
@@ -147,12 +148,23 @@ class ToolRoundTrip(unittest.TestCase):
         self.assertEqual(len(brain.threads), 2); self.assertEqual(len(set(brain.threads)), 1)
 
     def test_the_quality_of_service_class_can_be_raised_on_a_thread(self):
-        errors = []
-        def run():
-            try: engine.raise_qos()
-            except OSError as exc: errors.append(exc)
-        t = threading.Thread(target=run); t.start(); t.join(5)
-        self.assertEqual(errors, [])
+        results = []
+        t = threading.Thread(target=lambda: results.append(engine.raise_qos())); t.start(); t.join(5)
+        self.assertEqual(results, [True])
+
+    def test_a_quality_of_service_failure_logs_and_carries_on(self):
+        class Lib:
+            def __init__(self, result): self.result = result
+            def pthread_set_qos_class_self_np(self, cls, rel):
+                if isinstance(self.result, Exception): raise self.result
+                return self.result
+        for result in (1, AttributeError("no such symbol")):
+            with self.subTest(result=result), mock.patch("ctypes.CDLL", lambda name: Lib(result)), \
+                    self.assertLogs("sophon.engine", "WARNING") as logs:
+                self.assertIs(engine.raise_qos(), False)
+            self.assertIn("normal priority", logs.output[0])
+        with mock.patch("ctypes.CDLL", lambda name: Lib(0)), self.assertNoLogs("sophon.engine", "WARNING"):
+            self.assertIs(engine.raise_qos(), True)
 
     def test_tools_are_cleared_for_a_session_without_them(self):
         self.session([]); b = FakeBrain([]); b.tools = ["stale"]
