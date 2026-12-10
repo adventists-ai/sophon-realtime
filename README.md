@@ -333,6 +333,7 @@ uv venv --python 3.12 venv && source venv/bin/activate
 uv pip install vllm==0.30.0 --torch-backend=auto
 uv pip install vllm-omni==0.30.0
 uv pip install duplexjev-vllm==0.6.0 aiohttp numpy
+uv pip install "nvidia-cuda-nvcc==13.2.*"     # keep the CUDA compiler at 13.2 (a newer one breaks the speech model's kernel build)
 bash serve.sh --gpu 0 --port 8000          # add --live for Live mode (port 8003)
 ```
 

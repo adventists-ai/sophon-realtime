@@ -333,6 +333,7 @@ uv venv --python 3.12 venv && source venv/bin/activate
 uv pip install vllm==0.30.0 --torch-backend=auto
 uv pip install vllm-omni==0.30.0
 uv pip install duplexjev-vllm==0.6.0 aiohttp numpy
+uv pip install "nvidia-cuda-nvcc==13.2.*"     # CUDA 编译器固定在 13.2（新版会让语音模型的算子编译失败）
 bash serve.sh --gpu 0 --port 8000          # 加 --live 启动 Live 模式（端口 8003）
 ```
 
