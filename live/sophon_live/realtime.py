@@ -74,6 +74,7 @@ class SileroVAD:
         return out
 DEFAULT_VOICE = os.environ.get("SOPHON_LIVE_VOICE", "chelsie")
 CJK_MIN = 4
+NO_AUDIO_WAIT_S = 1.5   # a function call with no spoken lead-in: its response ends this long after the call, unless call_response_end ends it first
 
 # ---------------------------------------------------------------- G.711
 _SEG_END = np.array([0xFF, 0x1FF, 0x3FF, 0x7FF, 0xFFF, 0x1FFF, 0x3FFF, 0x7FFF])
@@ -202,6 +203,9 @@ class RealtimeSession:
         self.text_only = False                 # the client's latest item is text, which this gateway does not feed to the engine
         self.dropped: set = set()              # engine reply ids of responses the client cancelled: their late audio is not sent
         self.applied: tuple | None = None      # (system text, tools) the engine has, so an update that changes neither is not sent again
+        self.call_resp: dict = {}              # engine reply id -> the open response that carries that reply's function call
+        self.ended: dict = {}                  # engine reply ids whose call response call_response_end ended: their own done is dropped
+        self.closing = False                   # close() has begun; self.closed alone is also set by send() when the socket is gone
 
     async def send(self, ev: dict) -> None:
         ev.setdefault("event_id", _id("event"))
@@ -536,6 +540,11 @@ class RealtimeSession:
         if r["done"]:
             return
         r["done"] = True
+        for k in ("no_audio_wait", "empty_timer"):             # an ended response needs no timer (fallback, signal, cancel, close)
+            if r.get(k) is not None:
+                r[k].cancel(); r[k] = None
+        if r.get("call_rid") is not None and self.call_resp.get(r["call_rid"]) is r:
+            del self.call_resp[r["call_rid"]]
         if self.bo is not None and r.get("text"): self.bo.add("front", r["text"])
         output = []
         if r["audio"]:
@@ -560,6 +569,19 @@ class RealtimeSession:
     async def _finish_if_empty(self, r: dict) -> None:
         if not r["done"] and not r["audio"] and not r["calls"]:
             await self._finish(r)
+
+    async def _call_response_end(self, erid) -> None:
+        """call_response_end from the adapter: nothing more will be said in the engine reply `erid` that carried a function call, so its
+        response ends now instead of after the 1.5 s no_audio_wait. A stale or unknown reply id, or a response that has already ended
+        (fallback, cancel), is ignored. Adapters that never send it keep the 1.5 s wait."""
+        r = self.call_resp.pop(erid, None) if erid is not None else None
+        if r is None or r["done"]:
+            log.debug("realtime %s: call_response_end for %s ignored (no open call response)", self.id, erid)
+            return
+        self.ended[erid] = None
+        while len(self.ended) > 64:                             # ids whose late done never came
+            del self.ended[next(iter(self.ended))]
+        await self._finish(r)                                   # cancels no_audio_wait
 
     async def _guard(self, e: dict) -> bool:
         """True = call rejected and sent back to the model (not shown to the client)."""
@@ -616,9 +638,11 @@ class RealtimeSession:
         await self.send({"type": "response.output_item.done", "response_id": r["id"], "output_index": idx, "item": item})
         await self.send({"type": "conversation.item.done", "previous_item_id": None, "item": item})
         r["calls"].append(item)
+        if e.get("rid") is not None:                           # the engine reply that carried the call, matched by call_response_end
+            r["call_rid"] = e["rid"]; self.call_resp[e["rid"]] = r
         log.info("realtime %s: function call %s(%s)", self.id, e["name"], args[:200])
-        if not r["audio"]:                                     # a call with no spoken lead-in: the response ends here
-            r["no_audio_wait"] = asyncio.get_running_loop().call_later(1.5, lambda: asyncio.ensure_future(self._finish(r)))
+        if not r["audio"]:                                     # a call with no spoken lead-in: ends here, at once on call_response_end
+            r["no_audio_wait"] = asyncio.get_running_loop().call_later(NO_AUDIO_WAIT_S, lambda: asyncio.ensure_future(self._finish(r)))
 
     async def _delegate(self, e: dict) -> None:
         args = e.get("arguments") or {}
@@ -678,6 +702,8 @@ class RealtimeSession:
                 erid = e.get("rid")
                 if (erid or "_") in self.dropped:
                     continue                                   # the rest of a reply the client cancelled
+                if erid is not None:
+                    self.ended.pop(erid, None)                 # that reply speaks after all: its done ends the response this audio is in
                 r = self._route(erid)
                 if r is None:
                     r = await self._begin(erid=erid); self._track(r)
@@ -704,10 +730,14 @@ class RealtimeSession:
                 if await self._guard(e):
                     continue
                 await self._call(e)
+            elif t == "call_response_end":                     # the adapter: nothing more will be said in the reply that carried the call
+                await self._call_response_end(e.get("rid"))
             elif t == "done":
                 erid = e.get("rid")
                 if (erid or "_") in self.dropped:
                     self.dropped.discard(erid or "_"); continue
+                if erid is not None and erid in self.ended:    # the engine's own end of a reply whose call response has already ended
+                    del self.ended[erid]; continue
                 opn = getattr(self, "_open", [])                 # unset until a first response is tracked (a first reply that is only a call)
                 r = next((x for x in opn if x.get("erid") == erid and not x["done"]), None) if erid else None
                 if r is None:
@@ -723,11 +753,21 @@ class RealtimeSession:
                     await self.error("engine connection lost", "server_error"); await self.close(); return
 
     async def close(self) -> None:
-        if self.closed:
+        if self.closing:                                       # not self.closed: send() sets that on a dead socket, and the engine must still close
             return
+        self.closing = True
+        log.info("realtime %s closing (socket already gone: %s)", self.id, self.closed)
         self.closed = True
+        cur = asyncio.current_task()
         for t in self.tasks:
-            t.cancel()
+            if t is not cur:                                   # close() from the engine event loop must not cancel its own engine.close()
+                t.cancel()
+        for r in [self.resp, *getattr(self, "_open", []), *self.call_resp.values()]:   # no response.done from a timer once the client has gone
+            if r is None:
+                continue
+            for k in ("no_audio_wait", "empty_timer"):
+                if r.get(k) is not None:
+                    r[k].cancel(); r[k] = None
         if self.engine is not None:
-            await self.engine.close()
+            await asyncio.shield(self.engine.close())          # a cancelled caller still lets the engine stop and give back its slot
         log.info("realtime %s closed", self.id)

@@ -4,7 +4,8 @@
   {"t": "text", "delta": str, "rid": str|None}                         assistant transcript (spoken text only, no tool calls)
   {"t": "done", "rid": str|None, "status": str}                        a reply finished (completed / cancelled ...)
   {"t": "cancel"}                                                      barge-in: drop audio not yet played
-  {"t": "tool_call", "call_id", "name", "arguments"}                   the model called a tool (e.g. delegate)
+  {"t": "tool_call", "call_id", "name", "arguments", "rid": str|None}  the model called a tool (e.g. delegate); rid: the reply that carried it
+  {"t": "call_response_end", "rid": str}                               optional: nothing more is said in reply rid after its call
   {"t": "error", "message": str}
 
 and offers: send_audio(f32 16 kHz), set_instructions(text) -> (ok, error), tool_result(call_id, output, speak), say(text), close()."""
