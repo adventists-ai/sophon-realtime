@@ -47,8 +47,9 @@ def main():
         seen.add(f)
         for n in local_needs(os.path.join(HERE, f)):
             if n.endswith(".py"):
-                todo.append(n)
-            seen.add(n)
+                todo.append(n)                 # walked (and marked seen) when popped: marking it here skipped its own imports
+            else:
+                seen.add(n)
     missing = sorted(n for n in seen if n not in listed)
     for f in bad:
         print(f"mac/install.sh copies {f}, but mac/{f} does not exist")
