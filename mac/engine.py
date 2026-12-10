@@ -101,10 +101,19 @@ def tag_clean(s, final):
 
 def raise_qos():
     """Puts the calling thread in macOS's highest quality-of-service class (user interactive): the scheduler runs it ahead of the background work of a
-    shared machine and prefers a performance core for it. It needs no privileges. A model step that waits a second is a second of silence in the reply."""
-    import ctypes
-    r = ctypes.CDLL(None).pthread_set_qos_class_self_np(0x21, 0)
-    if r != 0: raise OSError(r, "could not set the quality-of-service class")
+    shared machine and prefers a performance core for it. It needs no privileges. A model step that waits a second is a second of silence in the reply.
+    It is only a priority hint: if it cannot be set the thread warns and carries on at normal priority (it runs as the model thread's
+    initializer and at startup, where an exception would take the engine down). Returns whether the class was set."""
+    import ctypes, logging
+    try:
+        r = ctypes.CDLL(None).pthread_set_qos_class_self_np(0x21, 0)
+    except (AttributeError, OSError) as exc:
+        why = str(exc)
+    else:
+        if r == 0: return True
+        why = os.strerror(r)
+    logging.getLogger("sophon.engine").warning("could not set the quality-of-service class (%s); running at normal priority", why)
+    return False
 
 
 def resample(a, si, so):
