@@ -24,6 +24,8 @@ cd ../live && BUILD=tag PORT=8000 LIVE_PORT=8780 bash start_live.sh
 
 GPT-Live clients connect to `ws://HOST:8780/v1/live/sessions`; `http://HOST:8780/` is a browser test page (microphone, delegation cards, a demo backend and the protocol event log). Stop with `LIVE_PORT=8780 bash stop_live.sh`.
 
+**With the v2 open package.** The easiest way is `bash serve.sh --live` in the v2 package, which starts its own Live gateway. To run this gateway in front of a v2 package instead, pass `--engine-type v2` (or set `SOPHON_LIVE_ENGINE=v2`) and point `--engine` at the package's gateway: `python -m sophon_live.gateway --engine ws://127.0.0.1:8000/v1/realtime --engine-type v2 --port 8780`. No tool bridge is needed: tool calls and their results go over the same socket. Without `--engine-type v2` the gateway expects a v1 engine, and tool calls never reach the client.
+
 The gateway loads a small ASR model for the user transcript (`Qwen/Qwen3-ASR-0.6B-hf`, about 2 GB of GPU memory). In mainland China, download it from ModelScope first: `modelscope download --model Qwen/Qwen3-ASR-0.6B-hf --local_dir ./asr`, then `SOPHON_LIVE_ASR=./asr bash start_live.sh`.
 
 ## Protocol coverage

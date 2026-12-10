@@ -609,6 +609,8 @@ def main() -> None:
     ap.add_argument("--host", default="0.0.0.0"); ap.add_argument("--port", type=int, default=8780)
     ap.add_argument("--engine", default="ws://127.0.0.1:8000/v1/realtime")
     ap.add_argument("--bridge", default="http://127.0.0.1:8700")
+    ap.add_argument("--engine-type", choices=["v1", "v2"], default=os.environ.get("SOPHON_LIVE_ENGINE", "v1").strip().lower() or "v1",
+                    help="v2: the Sophon-Realtime v2 open package (serve.sh); v1: a vLLM-Omni engine with the tool bridge")
     ap.add_argument("--asr", default=os.environ.get("SOPHON_LIVE_ASR", "Qwen/Qwen3-ASR-0.6B-hf"))
     ap.add_argument("--path", default="/v1/live/sessions")
     ap.add_argument("--mlx-root", default=os.environ.get("SOPHON_MODELS", os.path.expanduser("~/sophon-mac/models")), help="--engine mlx: the Mac install's model directory")

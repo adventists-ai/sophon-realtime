@@ -18,6 +18,8 @@ cd ../live && BUILD=tag PORT=8000 LIVE_PORT=8780 bash start_live.sh
 
 GPT-Live 客户端连 `ws://HOST:8780/v1/live/sessions` 即可；浏览器打开 `http://HOST:8780/` 是测试页（麦克风对话、委派卡片、演示后端、协议事件日志）。停止：`LIVE_PORT=8780 bash stop_live.sh`。
 
+**接 v2 开源包。** 最简单的是在 v2 包里用 `bash serve.sh --live`，它会自己起一个 Live 网关。如果要用这个网关接 v2 包，加 `--engine-type v2`（或设 `SOPHON_LIVE_ENGINE=v2`），`--engine` 指向 v2 包的网关：`python -m sophon_live.gateway --engine ws://127.0.0.1:8000/v1/realtime --engine-type v2 --port 8780`。不需要工具桥，工具调用和结果走同一个连接。不加 `--engine-type v2` 时网关按 v1 引擎对接，工具调用到不了客户端。
+
 网关会加载一个小的语音识别模型做用户转写（`Qwen/Qwen3-ASR-0.6B-hf`，约 2 GB 显存）。国内建议先从魔搭下载：`modelscope download --model Qwen/Qwen3-ASR-0.6B-hf --local_dir ./asr`，再 `SOPHON_LIVE_ASR=./asr bash start_live.sh`。
 
 ## 前台 + 后台（可选）

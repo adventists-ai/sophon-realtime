@@ -15,6 +15,7 @@ Hugging Face and ModelScope, `Sophon-Realtime-v2-29B` and `Sophon-Realtime-v2-29
 - The vision files live in `vision/`; `serve.sh` lays them over `thinker/`, which stays the speech-only model (scripts that read `thinker/` work as before). `--no-vision` starts without pictures.
 - Needs `duplexjev-vllm==0.6.0`.
 - GGUF and MLX builds: typed text and voice cloning; no tools, Live mode or vision.
+- `live/` in this repository: `--engine-type v2` (or `SOPHON_LIVE_ENGINE=v2`) runs this Live gateway in front of a v2 package. Without it the gateway treated v2 as a v1 engine and tool calls never reached the client. `serve.sh --live` was not affected.
 
 ## v2.0.0 (2026-12-08): Sophon-Realtime v2
 
