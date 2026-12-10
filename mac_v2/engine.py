@@ -59,6 +59,40 @@ def resample(a, si, so):
 
 def _cp(x): return None if x is None else (type(x)(_cp(y) for y in x) if isinstance(x, (list, tuple)) else mx.array(x))
 
+_SETTLE_WARNED = set()
+def _settle_warn(where, exc):
+    if where not in _SETTLE_WARNED: _SETTLE_WARNED.add(where); print(f"settle: {where}: {exc!r}", flush=True)
+def settle(obj, _depth=0):
+    """Evaluate every MLX array the shared Brain keeps between jobs. MLX binds an unevaluated array to the stream of the thread that
+    built it; each realtime session runs its own worker thread, so a lazy array left on the Brain by one session's thread fails in
+    the next one with 'There is no Stream(gpu, N) in current thread' (reproduced with mlx 0.32.5). Cheap when already evaluated.
+    Caches are read through their fields (KVCache keys/values, ArraysCache/MambaCache .cache), not the .state property, which raises
+    on an empty KVCache; one bad attribute doesn't skip the rest."""
+    out = []; seen = set()
+    def walk(x, d):
+        if d > 6 or x is None or id(x) in seen or isinstance(x, (nn.Module, str, bytes, int, float, bool, np.ndarray)): return
+        seen.add(id(x))
+        if isinstance(x, mx.array): out.append(x); return
+        if isinstance(x, (list, tuple)):
+            for y in x: walk(y, d + 1)
+            return
+        if isinstance(x, dict):
+            for y in x.values(): walk(y, d + 1)
+            return
+        if hasattr(x, "update_and_fetch") or type(x).__module__.startswith("mlx_lm.models.cache"):
+            for y in vars(x).values(): walk(y, d + 1)
+    for k, v in list(vars(obj).items()):
+        if v is getattr(obj, "lm", None) or v is getattr(obj, "tts", None): continue
+        try: walk(v, 0)
+        except Exception as exc: _settle_warn(k, exc)
+    if not out: return
+    try: mx.eval(*out)
+    except Exception:
+        for a in out:
+            try: mx.eval(a)
+            except Exception as exc: _settle_warn("eval", exc)
+
+
 class LoRAWrap(nn.Module):
     """A LoRA delta on one linear layer that can be switched on per call (speaker on, thinker and turn judge off)."""
     def __init__(self, base, A, B_, scale, flag):
@@ -409,6 +443,8 @@ class Session:
                     self._run_resume(arg)
             except Exception as exc:  # noqa: BLE001
                 import traceback; self.ev("error", where=kind, err=repr(exc)[:300], tb=traceback.format_exc()[-800:])
+            finally:
+                settle(self.b)
 
     def _run_reply(self, r):
         t0 = time.time()
