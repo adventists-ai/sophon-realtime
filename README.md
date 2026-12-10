@@ -582,6 +582,21 @@ E2E can be served in two ways, with the same weights and the same voice: by our 
 }
 ```
 
+The paralinguistic results above include [StressTest](https://github.com/slp-rl/StressTest) (sentence stress), which is also part of the training data of our listening model, DuplexJev. If you use those results, please also cite:
+
+```bibtex
+@inproceedings{yosha-etal-2026-stresstest,
+  title     = {{S}tress{T}est: Can {YOUR} Speech {LM} Handle the Stress?},
+  author    = {Yosha, Iddo and Maimon, Gallil and Adi, Yossi},
+  booktitle = {Findings of the Association for Computational Linguistics: ACL 2026},
+  year      = {2026},
+  pages     = {1264--1285},
+  publisher = {Association for Computational Linguistics},
+  url       = {https://aclanthology.org/2026.findings-acl.64/},
+  doi       = {10.18653/v1/2026.findings-acl.64}
+}
+```
+
 ## License
 
 [Apache-2.0](LICENSE) for code and weights. See each build's `NOTICE` for third-party components.

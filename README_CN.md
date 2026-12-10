@@ -582,6 +582,21 @@ E2E 版有两种部署方式，权重相同、声音相同：自研引擎（[doc
 }
 ```
 
+上文的副语言结果包含 [StressTest](https://github.com/slp-rl/StressTest)（句子重音），它也是我们听觉模型 DuplexJev 的训练数据之一。如果引用这些结果，也请引用：
+
+```bibtex
+@inproceedings{yosha-etal-2026-stresstest,
+  title     = {{S}tress{T}est: Can {YOUR} Speech {LM} Handle the Stress?},
+  author    = {Yosha, Iddo and Maimon, Gallil and Adi, Yossi},
+  booktitle = {Findings of the Association for Computational Linguistics: ACL 2026},
+  year      = {2026},
+  pages     = {1264--1285},
+  publisher = {Association for Computational Linguistics},
+  url       = {https://aclanthology.org/2026.findings-acl.64/},
+  doi       = {10.18653/v1/2026.findings-acl.64}
+}
+```
+
 ## 许可
 
 代码和权重均为 [Apache-2.0](LICENSE)。第三方组件见各版本目录下的 `NOTICE`。
