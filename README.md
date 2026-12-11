@@ -75,7 +75,7 @@ A live podcast-style interview: eight questions, answered as they come. The purp
 
 - Before a conclusion it sometimes says a short filler ("Hold on, let me check that") while the thought finishes.
 - On long questions with pauses it can start early; keep talking and it folds both parts into one turn.
-- English and Chinese are the main languages on v2. The Mac build speaks sentence by sentence.
+- The Mac build speaks each sentence in one continuous voice; first sound about 1.1 s after a short question (M1 Ultra).
 
 </details>
 
