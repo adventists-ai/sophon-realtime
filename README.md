@@ -28,6 +28,7 @@
   <a href="https://huggingface.co/spaces/adventists-ai/Sophon-Realtime-v2"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Try%20it-Hugging%20Face%20Spaces-22D3A6" alt="Try it on Hugging Face Spaces"></a>
   <a href="https://www.modelscope.cn/studios/AdventistsAI/Sophon-Realtime-v2"><img src="https://img.shields.io/badge/Try%20it-ModelScope-22D3A6" alt="Try it on ModelScope"></a>
   <a href="https://arxiv.org/abs/2612.12517"><img src="https://img.shields.io/badge/arXiv-2612.12517-b31b1b" alt="arXiv 2612.12517"></a>
+  <a href="https://paperswithcode.co/paper/2612.12517"><img src="https://img.shields.io/badge/Papers%20with%20Code-2612.12517-21cbce" alt="Papers with Code"></a>
   <a href="https://arxiv.org/abs/2612.14317"><img src="https://img.shields.io/badge/arXiv-2612.14317-b31b1b" alt="arXiv 2612.14317"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0"></a>
 </p>
