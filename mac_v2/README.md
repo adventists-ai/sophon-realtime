@@ -111,6 +111,21 @@ Input wavs for `sim.py` are 16 kHz mono.
 **Tests.** `python3 -m unittest discover -s mac_v2/tests -q` from the repository root. The language-tag tests need only the standard
 library; the others need MLX and are skipped without it.
 
+### As an OpenAI Realtime server (the Live gateway)
+
+The Live gateway in `live/` serves this engine at `/v1/realtime`, as `mac/start_live.sh` does for v1:
+
+```bash
+bash mac_v2/start_live.sh               # English, on 127.0.0.1:8780
+LANG_=zh bash mac_v2/start_live.sh      # Chinese
+```
+
+It runs `python -m sophon_live.gateway --engine mlx` with `SOPHON_MAC_VERSION=2` in the environment `install.sh` made, and holds one
+conversation at a time. Conversation only for now: declared tools are ignored with a warning, session instructions are not applied
+(the model keeps its system prompt), and each reply's text arrives once it has been generated. `SOPHON_LIVE_ASR` names the input
+transcript model (default `mlx-community/Qwen3-ASR-0.6B-8bit`; empty for none). Keys (`SOPHON_LIVE_REALTIME_KEYS_FILE`), host and
+port work as for v1: see `live/README.md` and `mac/README.md`.
+
 ### Sound tags (optional)
 
 The talker can laugh, sigh and stress a word when the text carries a tag: `[laughter]`, `[sigh]`, `[breath]`, `<strong>word</strong>`.
@@ -182,7 +197,7 @@ The short-question times are with the number guard on (see below). With `SOPHON_
 - **Multi-sentence monologues.** At a pause after a complete sentence the model may start to answer; when the user goes on, it
   stops and merges. On Big Bench Audio this happened audibly in about one question in six.
 - **System prompt is English.** In Chinese it answers in Chinese; set your own prompt in `system_zh.txt` in the model folder.
-- No tool calling.
+- No tool calling yet, also not through the Live gateway (declared tools are ignored).
 
 ## Troubleshooting
 
