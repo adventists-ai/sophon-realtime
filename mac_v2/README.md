@@ -21,6 +21,11 @@ judge, the thinker and the speaker.
 
 vLLM and vLLM-Omni need a CUDA GPU, so this package brings its own engine for MLX.
 
+**In this repository** `mac_v2/` holds the engine's code and the Hugging Face package
+[`Sophon-Realtime-v2-29B-MLX`](https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B-MLX) the weights. `bash mac_v2/install.sh`
+sets up both (see Install). The rest of this page is the package's model card, with the commands written for this folder. The v1 Mac
+release in `mac/` is separate and unchanged.
+
 Other builds: [full precision](https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B) · [4-bit for one 32 GB GPU](https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B-4bit) · [GGUF for llama.cpp](https://huggingface.co/adventists-ai/Sophon-Realtime-v2-29B-GGUF) · [live demo](https://huggingface.co/spaces/adventists-ai/Sophon-Realtime-v2)
 
 | File | What it is | Size |
@@ -45,17 +50,29 @@ How the system thinks while it speaks (architecture, the five rules of *speak ea
 
 ## Install
 
+From a checkout of this repository:
+
 ```bash
-hf download adventists-ai/Sophon-Realtime-v2-29B-MLX --local-dir sophon-v2-mlx
-cd sophon-v2-mlx
-uv venv --python 3.12 venv && source venv/bin/activate
+bash mac_v2/install.sh      # ~/sophon-mac-v2: a Python environment (.venv) and the weights (models/, ~19 GB)
+```
+
+It checks the Mac (Apple silicon, macOS 14, 32 GB), installs the packages below with uv, downloads the weights (from ModelScope
+with a PyPI mirror when Hugging Face can't be reached, or with `SOPHON_SRC=ms`), and writes the command `~/sophon-mac-v2/sophon-v2`.
+`SOPHON_HOME` and `SOPHON_MODELS` move the install and the model folder. The code runs from the checkout; the v1 install
+(`mac/install.sh`, `~/sophon-mac`) is not touched, as v2 pins newer MLX packages.
+
+By hand:
+
+```bash
+hf download adventists-ai/Sophon-Realtime-v2-29B-MLX --local-dir ~/sophon-mac-v2/models
+uv venv --python 3.12 ~/sophon-mac-v2/.venv && source ~/sophon-mac-v2/.venv/bin/activate
 uv pip install mlx==0.32.5 mlx-lm==0.32.2 mlx-audio==0.6.9 mlx-whisper transformers soundfile numpy scipy sounddevice livekit
 ```
 
 In mainland China, download from ModelScope and use a PyPI mirror:
 
 ```bash
-modelscope download --model AdventistsAI/Sophon-Realtime-v2-29B-MLX --local_dir sophon-v2-mlx
+modelscope download --model AdventistsAI/Sophon-Realtime-v2-29B-MLX --local_dir ~/sophon-mac-v2/models
 export UV_DEFAULT_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
 ```
 
@@ -63,30 +80,36 @@ export UV_DEFAULT_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
 
 ## Use
 
-Talk to it:
+Talk to it (`sophon-v2` runs `mac_v2/live.py --root ~/sophon-mac-v2/models`; by hand, run that from the environment above):
 
 ```bash
-python live.py                 # English; echo cancellation on, so speakers are fine
-python live.py --lang zh       # Chinese
-python live.py --no-aec        # with a headset
-python live.py --list          # list audio devices; pick with --in / --out
+~/sophon-mac-v2/sophon-v2              # English; echo cancellation on, so speakers are fine
+~/sophon-mac-v2/sophon-v2 --lang zh    # Chinese
+~/sophon-mac-v2/sophon-v2 --no-aec     # with a headset
+~/sophon-mac-v2/sophon-v2 --list       # list audio devices; pick with --in / --out
 ```
+
+The other scripts take the model folder as their first argument. Run them from the repository root with
+`~/sophon-mac-v2/.venv/bin/python` (or the environment activated); `M=~/sophon-mac-v2/models` below.
 
 **Typing.** While `live.py` runs you can also type a message and press Enter. It is answered by voice like a spoken turn (whatever is playing stops) and stays in the conversation, so speech and text can be mixed. In `sim.py` scripts the step is `type:TEXT`, e.g. `"type:What is the capital of Canada?,wait_reply,say:q1.wav,wait_reply"`.
 
-**Voice cloning.** `python live.py --voice my_voice.wav` (a 3–12 s recording of one speaker) speaks with that voice; `speaker_encoder.safetensors` (the talker's own speaker encoder, 24 MB) turns the recording into the voice. In `sim.py`: `SIM_VOICE=my_voice.wav`. Only clone your own voice or a voice you have permission to use.
+**Voice cloning.** `sophon-v2 --voice my_voice.wav` (a 3–12 s recording of one speaker) speaks with that voice; `speaker_encoder.safetensors` (the talker's own speaker encoder, 24 MB) turns the recording into the voice. In `sim.py`: `SIM_VOICE=my_voice.wav`. Only clone your own voice or a voice you have permission to use.
 
 Without a microphone, play recorded speech into the engine at real-time speed and get the conversation back as a wav
 (left channel = user, right channel = model):
 
 ```bash
-REC=out.wav python sim.py . script "say:q1.wav,wait_reply,say:q2.wav,wait_reply"      # two turns
-REC=out.wav python sim.py . script "say:q1.wav,wait_audio:2.5,say:q2.wav,wait_reply"  # the user cuts in 2.5 s into the reply
+REC=out.wav python mac_v2/sim.py $M script "say:q1.wav,wait_reply,say:q2.wav,wait_reply"      # two turns
+REC=out.wav python mac_v2/sim.py $M script "say:q1.wav,wait_audio:2.5,say:q2.wav,wait_reply"  # the user cuts in 2.5 s into the reply
 ```
 
-One question, offline: `python infer.py . question.wav --voice chelsie --out reply.wav`
+One question, offline: `python mac_v2/infer.py $M question.wav --voice chelsie --out reply.wav`
 
 Input wavs for `sim.py` are 16 kHz mono.
+
+**Tests.** `python3 -m unittest discover -s mac_v2/tests -q` from the repository root. The language-tag tests need only the standard
+library; the others need MLX and are skipped without it.
 
 ### Sound tags (optional)
 
@@ -94,8 +117,8 @@ The talker can laugh, sigh and stress a word when the text carries a tag: `[laug
 With the tag prompt the model writes such tags itself where they fit (a joke, good news, a tired user, a correction):
 
 ```bash
-SOPHON_TAGS=1 SIM_SYS=system_en_tags.txt REC=out.wav python sim.py . script "say:q1.wav,wait_reply"
-SOPHON_TAGS=1 SIM_SYS=system_zh_tags.txt SIM_LANG=zh REC=out.wav python sim.py . script "say:q1.wav,wait_reply"
+SOPHON_TAGS=1 SIM_SYS=mac_v2/system_en_tags.txt REC=out.wav python mac_v2/sim.py $M script "say:q1.wav,wait_reply"
+SOPHON_TAGS=1 SIM_SYS=mac_v2/system_zh_tags.txt SIM_LANG=zh REC=out.wav python mac_v2/sim.py $M script "say:q1.wav,wait_reply"
 ```
 
 Off by default. In our test of 8 emotional turns per language the model tagged 2 (English) and 3 (Chinese) replies; latency and
@@ -158,12 +181,12 @@ The short-question times are with the number guard on (see below). With `SOPHON_
   A 30 s monologue adds about 1 s.
 - **Multi-sentence monologues.** At a pause after a complete sentence the model may start to answer; when the user goes on, it
   stops and merges. On Big Bench Audio this happened audibly in about one question in six.
-- **System prompt is English.** In Chinese it answers in Chinese; set your own prompt in `system_zh.txt` next to `engine.py`.
+- **System prompt is English.** In Chinese it answers in Chinese; set your own prompt in `system_zh.txt` in the model folder.
 - No tool calling.
 
 ## Troubleshooting
 
-**`No usable microphone`.** Plug one in (USB microphone or headset), or pick a device: `python live.py --list`, then `--in N --out M`.
+**`No usable microphone`.** Plug one in (USB microphone or headset), or pick a device: `sophon-v2 --list`, then `--in N --out M`.
 
 **It interrupts itself on speakers.** Keep echo cancellation on (the default). Bluetooth, AirPlay and HDMI outputs add more than
 500 ms of delay, which the echo canceller cannot follow: use a wired headset with `--no-aec`, or the built-in speakers.
