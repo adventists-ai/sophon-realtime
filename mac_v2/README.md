@@ -133,9 +133,11 @@ tool path's system prompt, and its text is sent while it is spoken. In English a
 (`de_numbers.py`, `en_numbers.py`): times, dates, prices, years, ranges, temperatures, and phone numbers digit by digit, so a digit
 string streamed word by word is not misread. `SOPHON_TOOL_FILL=1` says a short line ("Let me check.",
 "Moment, ich schaue nach.", "我查一下。") when a call is decided, in the language of the user's words in the call, as the GPU
-gateway's fixed lead-in does; off by default, so nothing is said before the answer. Settings are read once at start
-(`tool_config.py`: `SOPHON_CALL_P`, `SOPHON_CALL_FORCE`, `SOPHON_TOOL_FILL`, `SOPHON_FMT_SCHEMA`, `SOPHON_TTS_FRAME_CAP`,
-`SOPHON_TOOL_GUIDE_FILE`).
+gateway's fixed lead-in does; off by default, so nothing is said before the answer. `SOPHON_TOOL_DECIDER=thinker` lets the
+finished thought decide, as the GPU gateway does: the turn is decoded with thinking on, and after the thought the first token
+decides between a call and speech. On a Mac the thinker and the speaker share one GPU, so every turn, calls and ordinary replies
+alike, waits for the thought. Settings are read once at start (`tool_config.py`: `SOPHON_CALL_P`, `SOPHON_CALL_FORCE`,
+`SOPHON_TOOL_DECIDER`, `SOPHON_TOOL_FILL`, `SOPHON_FMT_SCHEMA`, `SOPHON_TTS_FRAME_CAP`, `SOPHON_TOOL_GUIDE_FILE`).
 
 Without tools it is conversation only: session instructions are not applied (the model keeps its system prompt), and each reply's
 text arrives once it has been generated. `SOPHON_LIVE_ASR` names the input

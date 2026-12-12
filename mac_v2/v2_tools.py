@@ -406,8 +406,11 @@ class ToolBrainMixin:
           below that is talk;
         * with call_force set, call_p <= p < call_force is re-decided with thinking (as talk when cautious), and
           nothing is spoken before that decision.
-        A call is taken only when the reply is exactly one complete call (EOS or </tool_call> within the budget)."""
+        A call is taken only when the reply is exactly one complete call (EOS or </tool_call> within the budget).
+        With ToolConfig.decider "thinker" a turn outside a pending call is decided by the finished thought (_decide_thinker)."""
         cfg = self._cfg()
+        if cfg.decider == "thinker" and not cautious:
+            return self._decide_thinker(messages, audio, cancelled, speech=speech)
         think = cfg.think
         budget = cfg.decide_max_tokens
         T = {"t0": time.monotonic()}
@@ -460,6 +463,90 @@ class ToolBrainMixin:
                 return call, "", False
         spoke = speech is not None and speech.any
         answer = spoken(body)
+        return None, (answer if complete else completed_sentences(answer)), spoke
+
+    def _decide_thinker(self, messages, audio, cancelled, speech=None):
+        """A turn decided by the finished thought (ToolConfig.decider "thinker"), as the GPU gateway decides. Returns
+        (call, answer, spoke) like decide_stream.
+
+        The turn is decoded greedily with thinking on (reasoning effort low). Nothing is spoken while the model thinks. After
+        </think> the first reply token decides as in the first-token path: a reply that starts with <tool_call> is a call
+        (taken when it is exactly one complete call to a declared function), anything else is speech, streamed into `speech`
+        as it is decoded; a call after speech has started is not sent. A thought cut by thinker_max_tokens gives no call and
+        no answer (the caller then speaks its fallback)."""
+        import mlx.core as mx
+        cfg = self._cfg()
+        T = {"t0": time.monotonic(), "decider": "thinker"}
+        prompt, cuts = self._prompt(messages, thinking=True, schema=self.tool_schemas)
+        cache, lg, reused = self._prefill(prompt, audio, cancelled, cuts)
+        T["prefill_done"] = time.monotonic()
+        T["prompt_chars"] = len(prompt)
+        T["reused_chars"] = reused
+        if cache is None:
+            if speech is not None:
+                speech.abort("cancelled")
+            return None, "", False
+        ids, text, mode, complete, n_think = [], "", None, False, None
+        for _ in range(cfg.thinker_max_tokens):
+            if cancelled():
+                if speech is not None:
+                    speech.abort("cancelled")
+                return None, "", False
+            t = int(mx.argmax(lg))
+            if t in self.EOS:
+                complete = True
+                break
+            ids.append(t)
+            text = self.tok.decode(ids)
+            if n_think is None:
+                if "</think>" not in text:
+                    lg = self.fwd(cache, [t])
+                    continue
+                n_think = len(ids)
+                T["think_done"] = time.monotonic()
+            body = text.split("</think>", 1)[1]
+            st = body.lstrip()
+            if mode is None and st:
+                if st.startswith("<tool_call"):
+                    mode = "call"
+                elif not "<tool_call>".startswith(st[:11]):
+                    mode = "speech"
+            if mode == "call" and "</tool_call>" in body:
+                complete = True
+                break
+            if mode == "speech" and speech is not None:
+                if "<tool_call" in body:
+                    mode = "speech+call"                # already speaking: stop talking; the call is not sent
+                    speech.abort("call")
+                    break
+                speech.feed(body)
+            lg = self.fwd(cache, [t])
+        T["decode_done"] = time.monotonic()
+        T["think_tokens"] = n_think
+        T["tokens"] = len(ids)
+        T["mode"] = "thinker-" + str(mode)
+        body = _after_think(text) if n_think is not None else ""
+        if n_think is None:
+            T["thought_cut"] = True
+        call = parse_call(body.strip(), self.tool_specs) if mode == "call" and complete else None
+        T["call"] = call is not None
+        if speech is not None:
+            if mode == "speech" and not cancelled():
+                speech.end(body, complete)
+            elif mode != "speech+call":
+                speech.abort("cancelled" if cancelled() else (mode or "empty"))
+            T["first_chunk"] = speech.log.get("t_first_push")
+            T["speech"] = speech.stats()
+        self.timing_log = getattr(self, "timing_log", []) + [T]
+        if call is not None:
+            return call, "", False
+        if mode == "speech+call":
+            body = body[:body.index("<tool_call")]
+            complete = True
+        if mode == "call":
+            body = ""                                    # an invalid or cut call is not spoken either
+        spoke = speech is not None and speech.any
+        answer = spoken(body.split("<tool_call", 1)[0])
         return None, (answer if complete else completed_sentences(answer)), spoke
 
     def format_result_stream(self, messages, audio, call, output, cancelled, speech=None):

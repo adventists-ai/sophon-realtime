@@ -34,6 +34,14 @@ class ToolConfig:
     # re-decides an uncertain turn.
     decide_max_tokens: int = 384
     # Token budget of the decide pass. A call cut by the budget is never dispatched.
+    decider: str = "first"
+    # "first": the first decoded token decides, with thinking off (above). "thinker" (SOPHON_TOOL_DECIDER=thinker): as on the
+    # GPU gateway, the turn is decoded with thinking on (reasoning effort low) and the reply after the finished thought decides;
+    # nothing is spoken while the model thinks, and after </think> the first token decides between a call and speech, which is
+    # spoken as it is decoded. While a call of this conversation is unanswered, a turn is decided by the first token (with
+    # cautious_call_force), as with "first". On the Mac the thought costs time on every turn (thinker and speaker share one GPU).
+    thinker_max_tokens: int = 1200
+    # Token budget of a thinker-decided turn, thought and reply (the GPU gateway's 1200). A thought cut by it gives no call.
     call_fill: bool = False
     # Say one short line ("Let me check." / "Moment, ich schaue nach." / "我查一下。") when a call is decided, as the GPU gateway does with
     # its fixed lead-in; the response that carries it ends with the call (SOPHON_TOOL_FILL=1). It is in the turn's language
@@ -68,7 +76,9 @@ class ToolConfig:
                 raise ValueError(f"{name} must be between 0 and 1")
         if self.call_force is not None and not 0.0 <= self.call_force <= 1.0:
             raise ValueError("call_force must be between 0 and 1")
-        for name in ("decide_max_tokens", "result_max_tokens", "result_max_chars"):
+        if self.decider not in ("first", "thinker"):
+            raise ValueError("decider must be first or thinker")
+        for name in ("decide_max_tokens", "thinker_max_tokens", "result_max_tokens", "result_max_chars"):
             if int(getattr(self, name)) < 1:
                 raise ValueError(f"{name} must be at least 1")
         if self.unanswered_ttl_s < 0:
@@ -101,6 +111,7 @@ class ToolConfig:
 ENV_FIELDS = (
     ("SOPHON_CALL_P", "call_p", float),
     ("SOPHON_CALL_FORCE", "call_force", float),
+    ("SOPHON_TOOL_DECIDER", "decider", str),
     ("SOPHON_TOOL_FILL", "call_fill", bool),
     ("SOPHON_FMT_SCHEMA", "format_with_schema", bool),
     ("SOPHON_TTS_FRAME_CAP", "tts_frame_cap", bool),
