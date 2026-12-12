@@ -129,7 +129,9 @@ parameters (optional `enum`) can be declared; a call is sent only when the reply
 with valid arguments. The call ends its response at once and the answer to the result comes as a new response. While a call is still
 unanswered, a further remark is answered as talk unless the model is very sure it wants another call. A call left without a result
 for `SOPHON_LIVE_TOOL_TIMEOUT` seconds (default 120) gets a short spoken reply that no answer came. The session instructions become the
-tool path's system prompt, and its text is sent while it is spoken. `SOPHON_TOOL_FILL=1` says a short line ("Let me check.",
+tool path's system prompt, and its text is sent while it is spoken. In English and German the talker gets numbers as words
+(`de_numbers.py`, `en_numbers.py`): times, dates, prices, years, ranges, temperatures, and phone numbers digit by digit, so a digit
+string streamed word by word is not misread. `SOPHON_TOOL_FILL=1` says a short line ("Let me check.",
 "Moment, ich schaue nach.", "我查一下。") when a call is decided, in the language of the user's words in the call, as the GPU
 gateway's fixed lead-in does; off by default, so nothing is said before the answer. Settings are read once at start
 (`tool_config.py`: `SOPHON_CALL_P`, `SOPHON_CALL_FORCE`, `SOPHON_TOOL_FILL`, `SOPHON_FMT_SCHEMA`, `SOPHON_TTS_FRAME_CAP`,

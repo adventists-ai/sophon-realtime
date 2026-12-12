@@ -1,7 +1,7 @@
 """Text and synthesis helpers for spoken replies on the tool path.
 
 * clause_cut, completed_sentences: where a reply may be cut into speakable pieces.
-* spell: the text as the talker gets it, per codec language.
+* spell: the text as the talker gets it: digits as number words in German and English (de_numbers, en_numbers).
 * TTS_FRAME_CAP, frame_cap, max_frames: the end bound of one synthesis.
 * speak_text: full-text synthesis of one utterance on the shared TTS model.
 * whole_utterance_repetition: the one place that widens the vendor repetition window to the whole utterance.
@@ -12,6 +12,9 @@ import contextlib
 import logging
 import re
 import threading
+
+from de_numbers import spell_de
+from en_numbers import spell_en
 
 SAMPLE_RATE = 24000          # TTS output, Hz
 FRAME_RATE = 12.5            # talker frames per second (one frame = 80 ms)
@@ -71,7 +74,13 @@ def whole_utterance_repetition(model):
 
 
 def spell(text, lang):
-    """The text as the talker gets it for codec language lang (unchanged)."""
+    """The text as the talker gets it for codec language lang: digits as number words in German and English (streamed word by word,
+    the talker misreads digit strings: '7:42 AM' as 'seven thousand forty-two', '07:42 Uhr' as '07:04 Uhr'); other languages
+    unchanged."""
+    if lang == "german":
+        return spell_de(text)
+    if lang == "english":
+        return spell_en(text)
     return text
 
 

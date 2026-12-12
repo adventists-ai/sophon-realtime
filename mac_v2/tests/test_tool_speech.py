@@ -141,13 +141,29 @@ class StreamingTests(unittest.TestCase):
         brain = SpeakBrain()
         sp, tk, emitted, texts = make(brain)
         feed_chars(sp, body)
-        # a number group travels in one push with a whole word on each side
-        self.assertEqual(tk.pushes, ["Your dentist check-up", " with", " Dr.", " Quillfeather", " is", " today", " at 10:30 AM."])
+        # a number group travels in one push with a whole word on each side, and English digits are spelled before the talker
+        self.assertEqual(tk.pushes, ["Your dentist check-up", " with", " Dr.", " Quillfeather", " is", " today", " at ten thirty a.m."])
         self.assertEqual(tk.events[0], "open")
         self.assertIn("finish", tk.events)
         self.assertEqual(brain.spoken, [("Anything else?", "english")])     # later sentences: full-text speak_text
         self.assertEqual("".join(texts), body)                               # text deltas reproduce the reply
         self.assertTrue(emitted)
+
+    def test_german_numbers_spelled_with_context(self):
+        cases = [
+            ("Dein Zug RE 4711 fährt um 07:42 Uhr ab. Gute Reise.", ["RE siebenundvierzig elf", "sieben Uhr zweiundvierzig"]),
+            ("Am 20. Dezember hast du frei, schön.", ["Am zwanzigsten Dezember"]),
+            ("Das kostet dich 12,50 € pro Monat. Passt das?", ["zwölf Euro fünfzig"]),
+        ]
+        for body, want in cases:
+            with self.subTest(body=body):
+                sp, tk, _, texts = make(lang="german")
+                feed_chars(sp, body)
+                for w in want:
+                    self.assertTrue(any(w in p for p in tk.pushes), (w, tk.pushes))
+                self.assertFalse(any(c.isdigit() for c in "".join(tk.pushes)), tk.pushes)
+                self.assertEqual(tk.opens[0], ("german", TTS_FRAME_CAP["german"]))
+                self.assertEqual("".join(texts), body)
 
     def test_language_tag_fixed_per_utterance(self):
         lang_of = lambda text, default: "german" if "Termin" in text else ("english" if "Okay" in text else default)
@@ -156,6 +172,7 @@ class StreamingTests(unittest.TestCase):
         feed_chars(sp, "Okay so here is your Termin at 10 o'clock now. Bis dann.")
         self.assertEqual(tk.opens, [("english", TTS_FRAME_CAP["english"])])   # opened once, tag from the first push
         self.assertEqual(tk.lang, "english")
+        self.assertTrue(any("ten" in p for p in tk.pushes) and not any("zehn" in p for p in tk.pushes))   # English spelling, never German
         self.assertEqual(brain.spoken[-1][1], "german")                       # the next utterance takes its own tag
 
     def test_undecided_first_words_wait_for_a_decision(self):
@@ -165,6 +182,7 @@ class StreamingTests(unittest.TestCase):
         feed_chars(sp, "Okay so here is your Termin at 10 o'clock now. Bis dann.")
         self.assertEqual(tk.opens, [("german", TTS_FRAME_CAP["german"])])
         self.assertTrue(tk.pushes[0].startswith("Okay so here is your Termin"))
+        self.assertFalse(any("ten" in p.split() for p in tk.pushes))       # spelled in the tag's language
 
     def test_undecided_after_decide_words_opens_with_the_default(self):
         sp, tk, _, _ = make(lang="german", lang_of=lambda text, default: default)
@@ -176,7 +194,7 @@ class StreamingTests(unittest.TestCase):
         sp, tk, _, _ = make(lang="english", lang_of=lambda text, default: "german" if "dein" in text else default)
         feed_chars(sp, "Ja, dein Termin ist morgen um 9 Uhr.")
         self.assertEqual(tk.opens[0][0], "german")
-        self.assertTrue(any("9 Uhr" in p for p in tk.pushes), tk.pushes)
+        self.assertTrue(any("neun Uhr" in p for p in tk.pushes), tk.pushes)
 
     @unittest.skipIf(NO_MLX, NO_MLX or "")
     def test_call_after_speech_stops_talker_no_dispatch(self):
@@ -251,9 +269,10 @@ class TextTests(unittest.TestCase):
         self.assertEqual(clause_cut("Ja, du hast eine Mail.", 0), 0)
         self.assertEqual(clause_cut("Am 20. Dezember ist es so. Gut", 0), len("Am 20. Dezember ist es so."))
 
-    def test_spell_leaves_the_text(self):
-        for lang in ("german", "english", "chinese"):
-            self.assertEqual(spell("um 07:42 Uhr", lang), "um 07:42 Uhr")
+    def test_spell_dispatch(self):
+        self.assertEqual(spell("um 07:42 Uhr", "german"), "um sieben Uhr zweiundvierzig")
+        self.assertEqual(spell("7:42", "english"), "seven forty-two")
+        self.assertEqual(spell("7:42", "chinese"), "7:42")                     # other languages pass unchanged
 
     def test_frame_cap_table_and_switch(self):
         self.assertEqual(frame_cap("german"), (1.4, 12))
