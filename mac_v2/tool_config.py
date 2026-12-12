@@ -1,0 +1,102 @@
+"""Settings of the v2 tool path, read once when the engine loads.
+
+ToolConfig holds the call decision, the result pass, the prompt and the synthesis bound. Build it with ToolConfig.from_env() (the
+SOPHON_* names in ENV_FIELDS) or directly. It is immutable and is passed to every conversation; nothing reads the environment during
+a turn. Without declared tools none of this is used: the engine's own reply path runs as before.
+
+The call decision in brief (details at the fields and in v2_tools): p is the probability of <tool_call> as the first decoded token
+(thinking off). p >= call_p makes the reply a call; while a call of this conversation is still unanswered, only p >=
+cautious_call_force does, and call_p <= p below it is answered as talk.
+"""
+import os
+from dataclasses import dataclass
+from typing import Mapping, Optional
+
+
+@dataclass(frozen=True)
+class ToolConfig:
+    # ---- call decision --------------------------------------------------------------------------------------------------------------
+    # If <tool_call> is the argmax of the first decoded token, the reply is a call whatever p is. Otherwise p >= the band top forces
+    # <tool_call> as the first token, call_p <= p < band top is the uncertain band (see call_force), and p < call_p leaves the argmax:
+    # the reply is speech. A call is dispatched only when the reply is exactly one complete, valid call (v2_tools.parse_call).
+    call_p: float = 0.02
+    # Lowest p that makes the reply a call (SOPHON_CALL_P). With call_force None and no pending call the band top equals call_p, so every
+    # p >= call_p is a call.
+    call_force: Optional[float] = None
+    # Top of the uncertain band [call_p, call_force) (SOPHON_CALL_FORCE). A turn in the band is decided again: as talk while a call of
+    # this conversation is unanswered, otherwise with thinking on (nothing is spoken before that decision). None: no band outside a
+    # pending call; inside one the band top is cautious_call_force.
+    cautious_call_force: float = 0.2
+    # Band top while a call of this conversation is unanswered and call_force is None, so a remark while the first call is pending does
+    # not start a second one.
+    think: bool = False
+    # Decide with thinking on from the start in the first-token path (no environment name: not measured). Off: thinking only
+    # re-decides an uncertain turn.
+    decide_max_tokens: int = 384
+    # Token budget of the decide pass. A call cut by the budget is never dispatched.
+
+    # ---- result pass ----------------------------------------------------------------------------------------------------------------
+    result_max_tokens: int = 240
+    # Token budget of the pass that turns a tool result into speech.
+    result_max_chars: int = 6000
+    # Characters of a tool result shown to the model; the rest is dropped.
+    format_with_schema: bool = True
+    # Render the result pass with the same tool schema as the decide pass, so the two share a prompt prefix (SOPHON_FMT_SCHEMA; "1" on,
+    # anything else off).
+
+    # ---- prompt ---------------------------------------------------------------------------------------------------------------------
+    guide: Optional[str] = None
+    # Text that ends the system prompt. None: v2_tools.GUIDE. A deployment may replace it (SOPHON_TOOL_GUIDE_FILE: a UTF-8 file).
+
+    # ---- synthesis ------------------------------------------------------------------------------------------------------------------
+    tts_frame_cap: bool = False
+    # Also bound every utterance by the per-language frames-per-character table (tts_text.TTS_FRAME_CAP), below the release bound
+    # 12 * characters + 60 that always applies on the tool path (SOPHON_TTS_FRAME_CAP=1).
+
+    # ---- conversation ---------------------------------------------------------------------------------------------------------------
+    unanswered_ttl_s: float = 180.0
+    # A call nobody answered stops counting as pending (cautious decisions) after this many seconds.
+
+    def __post_init__(self):
+        for name in ("call_p", "cautious_call_force"):
+            if not 0.0 <= getattr(self, name) <= 1.0:
+                raise ValueError(f"{name} must be between 0 and 1")
+        if self.call_force is not None and not 0.0 <= self.call_force <= 1.0:
+            raise ValueError("call_force must be between 0 and 1")
+        for name in ("decide_max_tokens", "result_max_tokens", "result_max_chars"):
+            if int(getattr(self, name)) < 1:
+                raise ValueError(f"{name} must be at least 1")
+        if self.unanswered_ttl_s < 0:
+            raise ValueError("unanswered_ttl_s must not be negative")
+
+    @classmethod
+    def from_env(cls, env: Optional[Mapping[str, str]] = None) -> "ToolConfig":
+        """ToolConfig from the environment (or `env`). Unset names keep the defaults. Boolean names are on only when set to "1"."""
+        env = os.environ if env is None else env
+        kw = {}
+        for name, field, kind in ENV_FIELDS:
+            v = env.get(name)
+            if v is None:
+                continue
+            if kind is bool:
+                kw[field] = v == "1"
+            elif kind is float:
+                if v.strip():
+                    kw[field] = float(v)
+            elif v:
+                kw[field] = v
+        path = env.get(GUIDE_FILE_ENV)
+        if path:
+            with open(path, encoding="utf-8") as f:
+                kw["guide"] = f.read().strip() or None
+        return cls(**kw)
+
+
+# environment name -> ToolConfig field, value kind
+ENV_FIELDS = (
+    ("SOPHON_CALL_P", "call_p", float),
+    ("SOPHON_CALL_FORCE", "call_force", float),
+    ("SOPHON_FMT_SCHEMA", "format_with_schema", bool),
+    ("SOPHON_TTS_FRAME_CAP", "tts_frame_cap", bool),
+)
+GUIDE_FILE_ENV = "SOPHON_TOOL_GUIDE_FILE"     # file whose text becomes ToolConfig.guide

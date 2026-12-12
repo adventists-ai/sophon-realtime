@@ -29,7 +29,7 @@ def make_engine(args):
     """The engine for one session: the Mac engine in this process (--engine mlx), the Sophon-Realtime v2 open package's own gateway
     (--engine-type v2, or SOPHON_LIVE_ENGINE=v2), or a v1 vLLM-Omni engine behind a socket and the tool bridge (default)."""
     if args.engine == "mlx":
-        if os.environ.get("SOPHON_MAC_VERSION", "1") == "2":       # the v2 engine in mac_v2/, conversation only (mlx_v2_adapter.py)
+        if os.environ.get("SOPHON_MAC_VERSION", "1") == "2":       # the v2 engine in mac_v2/ (mlx_v2_adapter.py)
             from .mlx_v2_adapter import MlxV2Adapter
             return MlxV2Adapter()
         from .mlx_adapter import MlxAdapter

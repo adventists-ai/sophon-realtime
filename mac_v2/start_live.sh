@@ -1,6 +1,6 @@
 #!/bin/bash
-# Live mode with the v2 engine: the OpenAI Realtime gateway (live/sophon_live) in front of mac_v2/, in one process. Conversation only
-# for now (declared tools are ignored). Install first with bash mac_v2/install.sh.
+# Live mode with the v2 engine: the OpenAI Realtime gateway (live/sophon_live) in front of mac_v2/, in one process. Declared tools go
+# through the tool path (mac_v2/README.md, "Function calling"). Install first with bash mac_v2/install.sh.
 #   bash mac_v2/start_live.sh                 # English, gateway on 127.0.0.1:8780
 #   LANG_=zh bash mac_v2/start_live.sh        # Chinese (with en, a German reply still gets the German codec tag)
 # env: SOPHON_HOME (default ~/sophon-mac-v2), SOPHON_MODELS (model folder; default $SOPHON_HOME/models), LANG_ (zh|en, default en),
