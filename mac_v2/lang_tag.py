@@ -3,7 +3,8 @@ tests run anywhere; engine.py imports tts_lang_of from here."""
 import re
 
 
-_DE = set("und der die das ist nicht ich du dein deine dir dich mich mir ein eine einen einem einer zu mit auf für uhr hast hat habe bin bist "
+_DE = set("und der die das ist nicht ich du dein deine dir dich mich mir mein meine meinen meinem meiner uns ein eine einen einem einer zu "
+          "mit auf für uhr hast hat habe bin bist "
           "sind wir ihr sie es auch noch schon gibt kann kannst morgen heute guten danke bitte ja nein hallo liegt aus von vom zum zur im beim "
           "wie wer wo warum weil dass aber oder doch mal gern gerne geht".split())
 _EN = set("the a and is are you your you're i i'm i'll it it's to of for with at on this that have has can be were not my me we they he she "

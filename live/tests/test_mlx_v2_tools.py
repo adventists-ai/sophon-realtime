@@ -19,6 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, os.path.join(ROOT, "mac_v2"))
 
 from tool_config import ToolConfig                                  # noqa: E402
+from tool_fill import FILL                                          # noqa: E402
 from v2_tools import reply_text                                     # noqa: E402
 from sophon_live import mlx_v2_adapter                              # noqa: E402
 from sophon_live.mlx_adapter import MlxEngine                       # noqa: E402
@@ -125,8 +126,10 @@ class ToolBase(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.saved_engine = sys.modules.get("engine")
         sys.modules["engine"] = fake_engine()
-        self.saved = (MlxEngine.brain, MlxEngine.lang, MlxEngine.busy, getattr(MlxEngine, "tool_config", None))
+        self.saved = (MlxEngine.brain, MlxEngine.lang, MlxEngine.busy, getattr(MlxEngine, "tool_config", None),
+                      getattr(MlxEngine, "fills", None))
         MlxEngine.brain, MlxEngine.lang, MlxEngine.busy, MlxEngine.tool_config = ToolBrain(), "en", False, ToolConfig()
+        MlxEngine.fills = {}
         MlxEngine.free.set()
         self.adapters = []
 
@@ -140,7 +143,7 @@ class ToolBase(unittest.IsolatedAsyncioTestCase):
             sys.modules.pop("engine", None)
         else:
             sys.modules["engine"] = self.saved_engine
-        MlxEngine.brain, MlxEngine.lang, MlxEngine.busy, MlxEngine.tool_config = self.saved
+        MlxEngine.brain, MlxEngine.lang, MlxEngine.busy, MlxEngine.tool_config, MlxEngine.fills = self.saved
         MlxEngine.free.set()
 
     async def started(self, decisions=(), tools=TOOLS, instructions="Be brief."):
@@ -262,6 +265,62 @@ class Calls(ToolBase):
         out = await self.events_until(a, "done")
         self.assertEqual(out[0]["delta"], reply_text("fallback", "de"))
         self.assertEqual(MlxEngine.brain.spoken[-1][1], "german")
+
+
+class Fill(ToolBase):
+    PCM = np.full(4800, 0.1, np.float32)
+
+    def setUp(self):
+        super().setUp()
+        MlxEngine.fills = {"english": self.PCM, "german": self.PCM}
+
+    def call(self, question, context=None):
+        args = {"question": question}
+        if context:
+            args["context"] = context
+        return {"name": "lookup", "arguments": args}
+
+    async def test_off_by_default_nothing_before_the_call(self):
+        a = await self.started([self.call("Wie spät ist es in Tokio?")])
+        self.turn(a)
+        out = await self.events_until(a, "call_response_end")
+        self.assertEqual([e["t"] for e in out], ["tool_call", "call_response_end"])
+
+    async def test_the_line_comes_in_the_calls_response_and_that_response_ends(self):
+        MlxEngine.tool_config = ToolConfig(call_fill=True)
+        a = await self.started([self.call("Wie spät ist es gerade in Tokio?")])
+        self.turn(a)
+        out = await self.events_until(a, "call_response_end")
+        self.assertEqual([e["t"] for e in out], ["text", "audio", "tool_call", "call_response_end"])
+        self.assertEqual(out[0]["delta"], FILL["german"])
+        self.assertEqual(len({e["rid"] for e in out}), 1)
+        self.assertTrue(await a.tool_result(out[2]["call_id"], "Es ist acht Uhr."))
+        rest = await self.events_until(a, "done")
+        self.assertNotEqual(rest[0]["rid"], out[0]["rid"])                       # the answer is a new response
+        self.assertEqual(a.last_lang, "german")
+
+    async def test_the_users_words_pick_the_line_not_the_models_note(self):
+        MlxEngine.tool_config = ToolConfig(call_fill=True)
+        a = await self.started([self.call("Ist das Museum heute mittag geöffnet?", "User asks if the museum is open at noon today.")])
+        a.last_lang = "english"
+        self.turn(a)
+        out = await self.events_until(a, "tool_call")
+        self.assertEqual(out[0]["delta"], FILL["german"])
+
+    async def test_a_switch_to_english_gets_the_english_line(self):
+        MlxEngine.tool_config = ToolConfig(call_fill=True)
+        a = await self.started([self.call("What is the weather forecast for tomorrow?")])
+        a.last_lang = "german"
+        self.turn(a)
+        out = await self.events_until(a, "tool_call")
+        self.assertEqual(out[0]["delta"], FILL["english"])
+
+    async def test_the_timeout_reply_is_in_the_turns_language(self):
+        a = await self.started([self.call("Wie spät ist es gerade in Tokio?")])
+        with mock.patch.object(mlx_v2_adapter, "TOOL_TIMEOUT_S", 0.2):
+            self.turn(a)
+            out = await self.events_until(a, "done")
+        self.assertIn(reply_text("timeout", "de"), [e.get("delta") for e in out])
 
 
 class Settings(ToolBase):

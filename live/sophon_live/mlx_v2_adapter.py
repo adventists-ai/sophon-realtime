@@ -8,8 +8,9 @@ names another folder with a v2 engine.py instead (it needs the same settle() and
 Function calling: when the session declares tools, each turn goes through the tool path (mac_v2/v2_tools.py). The first
 decoded token decides whether the reply is a call or speech, so nothing is spoken before a call. A call goes to the client as
 a function call in the response of the reply that made it, and that response ends at once (call_response_end); the answer to
-its result is spoken as a new response. The session instructions make the tool path's system prompt. Its settings are read once,
-when the engine loads (mac_v2/tool_config.py). Without declared tools the engine's own reply path runs.
+its result is spoken as a new response. With SOPHON_TOOL_FILL=1 a short line ("Let me check.") in the turn's language is said when
+a call is decided, in the call's response. The session instructions make the tool path's system prompt. Its settings are read
+once, when the engine loads (mac_v2/tool_config.py). Without declared tools the engine's own reply path runs.
 
 Not available on v2 yet:
 - session instructions without tools: the model keeps the system prompt it was loaded with (system_<lang>.txt in the model
@@ -72,7 +73,7 @@ def load_v2(root: str, lang: str, voice: str) -> None:
     if not hasattr(engine, "settle"):
         raise RuntimeError(f"the v2 engine in {mac} lacks settle() and the worker's stop job (an older copy, such as the Hugging Face "
                            "package's engine.py): unset SOPHON_MAC_V2_DIR to use mac_v2/ from a current checkout (mac_v2/README.md)")
-    tools = _tool_modules(mac)
+    tools, fills = _tool_modules(mac), {}
     if tools is None:
         brain_cls, config = engine.Brain, None
         log.warning("mac engine v2: %s has no tool path (v2_tools.py); declared tools will be ignored", mac)
@@ -87,9 +88,12 @@ def load_v2(root: str, lang: str, voice: str) -> None:
     if brain.tts.sample_rate != OUT_SR:
         raise RuntimeError(f"the v2 talker runs at {brain.tts.sample_rate} Hz; the gateway expects {OUT_SR} Hz")
     brain.warmup()
+    if config is not None and config.call_fill:
+        from tool_fill import cache_fills
+        fills = cache_fills(brain)
     engine.settle(brain)   # warmup ran on this thread: leave no lazy MLX array for the first conversation's worker thread
     MlxEngine.brain, MlxEngine.lang = brain, lang
-    MlxEngine.tool_config = config
+    MlxEngine.tool_config, MlxEngine.fills = config, fills
 
 
 def _live_session_class():
@@ -192,11 +196,29 @@ def _live_session_class():
                 return super()._run_reply(r)
             return self._run_tool_reply(r)
 
+        def _fill(self, lang, rid, cancelled):
+            """The fill line in the turn's language, in the response of the call's reply: cached at load, else synthesized now
+            (and cached when usable)."""
+            from tool_fill import FILL, fill_tag, synth_fill
+            a = self.adapter
+            tag = fill_tag(lang, getattr(self.b, "tts_lang", "english"))
+            pcm = MlxEngine.fills.get(tag)
+            if pcm is None:
+                pcm, _ = synth_fill(self.b, tag, cancelled, emit=lambda x: a._put({"t": "audio", "pcm": x, "sr": OUT_SR, "rid": rid}))
+                if pcm is not None:
+                    MlxEngine.fills[tag] = pcm
+                if not cancelled():
+                    a._put({"t": "text", "delta": FILL[tag], "rid": rid})
+            elif not cancelled():
+                a._put({"t": "text", "delta": FILL[tag], "rid": rid})
+                a._put({"t": "audio", "pcm": pcm, "sr": OUT_SR, "rid": rid})
+
         def _run_tool_reply(self, r):
             """One turn on the tool path: decide (call or speech, speech spoken while it is written); for a call, send it,
             wait for its result and speak the answer to it as a new response; a timeout, or a turn that produced nothing to
             say, gets a fixed reply in the turn's language."""
             from lang_tag import tts_lang_of
+            from tool_fill import call_lang
             from tool_speech import PlaybackClock, SpeechStream, rel_times
             a = self.adapter
             cfg = MlxEngine.tool_config
@@ -245,7 +267,10 @@ def _live_session_class():
                 TL["decided"] = time.monotonic()
                 if call:
                     spoke["any"] = False
+                    spoke["lang"] = call_lang(call, spoke["lang"])     # the turn's language: the user's words in the call
                     log.info("mac engine v2: function call %s", call["name"])
+                if call and cfg.call_fill and not cancelled():
+                    self._fill(spoke["lang"], cur["rid"], cancelled)
                 if call and not cancelled():
                     output = self._consult(call, cancelled, cur["rid"])
                     TL["result"] = time.monotonic()

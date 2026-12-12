@@ -34,6 +34,11 @@ class ToolConfig:
     # re-decides an uncertain turn.
     decide_max_tokens: int = 384
     # Token budget of the decide pass. A call cut by the budget is never dispatched.
+    call_fill: bool = False
+    # Say one short line ("Let me check." / "Moment, ich schaue nach." / "我查一下。") when a call is decided, as the GPU gateway does with
+    # its fixed lead-in; the response that carries it ends with the call (SOPHON_TOOL_FILL=1). It is in the turn's language
+    # (tool_fill.call_lang), synthesized once per language when the engine loads and replayed from that cache. Off: nothing is
+    # said before the answer to a call.
 
     # ---- result pass ----------------------------------------------------------------------------------------------------------------
     result_max_tokens: int = 240
@@ -96,6 +101,7 @@ class ToolConfig:
 ENV_FIELDS = (
     ("SOPHON_CALL_P", "call_p", float),
     ("SOPHON_CALL_FORCE", "call_force", float),
+    ("SOPHON_TOOL_FILL", "call_fill", bool),
     ("SOPHON_FMT_SCHEMA", "format_with_schema", bool),
     ("SOPHON_TTS_FRAME_CAP", "tts_frame_cap", bool),
 )
