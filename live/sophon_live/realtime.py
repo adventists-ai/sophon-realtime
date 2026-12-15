@@ -187,6 +187,8 @@ class RealtimeSession:
         self.lang = "en"
         self.resp: dict | None = None          # current response {id, item_id, text, done, calls:[...], audio_s}
         self.pending_outputs: list = []        # (call_id, output) from conversation.item.create(function_call_output)
+        self.dropped: set = set()              # engine reply ids of responses the client cancelled: their late audio is dropped
+        self.drop_next_done = False            # a cancelled response whose engine reply id is not known yet
         self.heard: list = []                  # ASR text of each caller turn (always transcribed, for the grounding guard)
         self.seen: list = []                   # tool outputs (+ instructions / tool schema) the agent has seen
         self.asr_tasks: list = []
@@ -349,6 +351,9 @@ class RealtimeSession:
             r["empty_timer"] = asyncio.get_running_loop().call_later(12.0, lambda: asyncio.ensure_future(self._finish_if_empty(r)))
             if self.pending_outputs:
                 outs, self.pending_outputs = self.pending_outputs, []
+                last = {}                                     # several outputs for one call (e.g. "looking it up", then the data): the last one is the result
+                for cid, out in outs: last[cid] = out
+                outs = list(last.items())
                 for i, (cid, out) in enumerate(outs):
                     self.seen.append(out)
                     if GROUND: out = out + grounding.failure_hint(out, self.heard)
@@ -356,15 +361,20 @@ class RealtimeSession:
                 log.info("realtime %s: %d tool result(s) -> follow-up", self.id, len(outs))
             # otherwise the engine answers on its own turn detection; nothing to force
         elif t == "response.cancel":
-            r = self.resp
-            if r is None or r["done"]:
+            opn = [x for x in getattr(self, "_open", []) if not x["done"]]
+            r = self.resp if (self.resp is not None and not self.resp["done"]) else (opn[-1] if opn else None)
+            if r is None:
                 await self.error("Cancellation failed: no active response found", "response_cancel_not_active", eid)
             else:
-                self.dropped.add(r.get("erid") or "_")         # "_": an engine without reply ids, until its next reply is done
-                await self._finish(r, "cancelled")
-                cancel = getattr(self.engine, "cancel", None)  # an engine that can stop generating does; otherwise its audio is dropped here
+                if r.get("erid") not in (None, "_"):
+                    self.dropped.add(r["erid"])
+                else:
+                    self.drop_next_done = True
+                cancel = getattr(self.engine, "cancel", None)
                 if cancel is not None:
                     await cancel()
+                await self._finish(r, "cancelled")
+                log.info("realtime %s: response %s cancelled by the client", self.id, r["id"])
         elif t == "conversation.item.truncate":
             await self.send({"type": "conversation.item.truncated", "item_id": ev.get("item_id"), "content_index": ev.get("content_index", 0),
                              "audio_end_ms": ev.get("audio_end_ms", 0)})
@@ -700,8 +710,10 @@ class RealtimeSession:
             e = await q.get(); t = e["t"]
             if t in ("audio", "text"):
                 erid = e.get("rid")
-                if (erid or "_") in self.dropped:
-                    continue                                   # the rest of a reply the client cancelled
+                if erid in self.dropped or (self.drop_next_done and erid is None):
+                    continue                                    # the rest of a reply the client cancelled
+                if self.drop_next_done and erid is not None and not any(x.get("erid") == erid for x in getattr(self, "_open", [])):
+                    self.dropped.add(erid); self.drop_next_done = False; continue
                 if erid is not None:
                     self.ended.pop(erid, None)                 # that reply speaks after all: its done ends the response this audio is in
                 r = self._route(erid)
@@ -734,8 +746,10 @@ class RealtimeSession:
                 await self._call_response_end(e.get("rid"))
             elif t == "done":
                 erid = e.get("rid")
-                if (erid or "_") in self.dropped:
-                    self.dropped.discard(erid or "_"); continue
+                if erid in self.dropped:
+                    self.dropped.discard(erid); continue
+                if self.drop_next_done:
+                    self.drop_next_done = False; continue
                 if erid is not None and erid in self.ended:    # the engine's own end of a reply whose call response has already ended
                     del self.ended[erid]; continue
                 opn = getattr(self, "_open", [])                 # unset until a first response is tracked (a first reply that is only a call)
@@ -745,8 +759,14 @@ class RealtimeSession:
                 if r is not None:
                     await self._finish(r)
             elif t == "cancel":
-                if self.resp is not None and not self.resp["done"]:
-                    await self._finish(self.resp, "cancelled")
+                erid = e.get("rid")
+                if erid in self.dropped:
+                    continue                                    # already cancelled by the client
+                r = next((x for x in getattr(self, "_open", []) if x.get("erid") == erid and not x["done"]), None) if erid else None
+                if r is None and erid is None and self.resp is not None and not self.resp["done"]:
+                    r = self.resp
+                if r is not None:
+                    await self._finish(r, "cancelled")
             elif t == "error":
                 log.warning("realtime %s engine: %s", self.id, e.get("message"))
                 if "closed" in (e.get("message") or ""):

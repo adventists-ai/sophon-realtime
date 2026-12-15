@@ -50,12 +50,14 @@ class VllmOmniAdapter:
         self._closed = False
         self._acks: dict = {}                 # session.update event_id -> future (ok, error)
 
-    async def start(self, *, instructions: str, voice: str, lang: str, tools: list, history: list) -> None:
+    async def start(self, *, instructions: str, voice: str, lang: str, tools: list, history: list, tts_lang: str = "", turn_mode: str = "") -> None:
         self.ws = await websockets.connect(self.url, max_size=None, compression=None, open_timeout=15)
         self.cfg = {"modalities": ["audio", "text"], "input_audio_format": "pcm_f32le", "output_audio_format": "pcm16", "voice": voice,
                     "instructions": instructions,
                     "turn_detection": {"type": "server_vad", "threshold": 0.5, "silence_duration_ms": 500, "min_speech_duration_ms": 250, "prefix_padding_ms": 300},
-                    "extra_body": {"auto_response": True, "language": lang, "tools": tools, "tool_mode": "client", "bridge_key": self.key, "history": history}}
+                    "extra_body": {"auto_response": True, "language": lang, "tts_language": tts_lang or lang, "tools": tools, "tool_mode": "client", "bridge_key": self.key, "history": history}}
+        if turn_mode == "client":   # 半双工（2026-11-28）：引擎自己不判轮次（放行 / 兜底都拉到 60 s），只在客户端 commit 时回答；工具结果的续答照常
+            self.cfg["extra_body"].update({"min_release_s": 60.0, "min_release_after_s": 0.0, "turn_fallback_s": 60.0})
         await self.ws.send(json.dumps({"type": "session.update", "session": self.cfg}))
         while True:
             e = json.loads(await asyncio.wait_for(self.ws.recv(), 30))
@@ -64,13 +66,38 @@ class VllmOmniAdapter:
             if e.get("type") == "error":
                 raise RuntimeError(f"engine refused the session: {e.get('error')}")
         self._http = aiohttp.ClientSession()
-        self._tasks = [asyncio.create_task(self._recv()), asyncio.create_task(self._poll())]
+        self._tasks = [asyncio.create_task(self._recv()), asyncio.create_task(self._poll()), asyncio.create_task(self._heartbeat())]
 
-    async def send_audio(self, f32: np.ndarray) -> None:
+    async def _heartbeat(self) -> None:
+        """Claude 11-19：引擎会话租约只认心跳 / 模型输出续期（音频 append 不算）。Flash 配置 idle_ttl_s=60，用户一分钟不说话、
+        模型也没开口，引擎就发 session.expired 并断开（客户线 11-16/17 共 120 多次"语音服务连接中断"）。每 20 秒发一次心跳。"""
+        while not self._closed:
+            await asyncio.sleep(20)
+            try:
+                await self.ws.send(json.dumps({"type": "session.heartbeat"}))
+            except Exception:  # noqa: BLE001
+                return
+
+    async def send_audio(self, f32: np.ndarray, frame: str | None = None) -> None:
         if self.ws is None or self._closed:
             return
-        await self.ws.send(json.dumps({"type": "input_audio_buffer.append", "audio": base64.b64encode(f32.astype("<f4").tobytes()).decode(),
-                                       "format": "pcm_f32le", "sample_rate_hz": 16000}))
+        ev = {"type": "input_audio_buffer.append", "audio": base64.b64encode(f32.astype("<f4").tobytes()).decode(), "format": "pcm_f32le", "sample_rate_hz": 16000}
+        if frame:
+            ev["video_frames"] = [frame]          # camera (studio Live): the engine keeps the newest frame for a few seconds
+        await self.ws.send(json.dumps(ev))
+
+    async def commit(self) -> None:
+        """半双工：这一轮说完了，马上回答。"""
+        if self.ws is not None and not self._closed:
+            await self.ws.send(json.dumps({"type": "input_audio_buffer.commit"}))
+
+    async def clear_input(self) -> None:
+        if self.ws is not None and not self._closed:
+            await self.ws.send(json.dumps({"type": "input_audio_buffer.clear"}))
+
+    async def cancel(self) -> None:
+        if self.ws is not None and not self._closed:
+            await self.ws.send(json.dumps({"type": "response.cancel"}))
 
     async def set_instructions(self, text: str) -> tuple[bool, dict | None]:
         """Change instructions / tools mid-call. Sends only what may change (never the voice: the engine refuses any voice in
@@ -96,7 +123,17 @@ class VllmOmniAdapter:
             log.warning("say failed: %s", e)
             return False
 
-    async def tool_result(self, call_id: str | None, output: str, speak: bool = True) -> bool:
+    async def say(self, text: str) -> bool:
+        """原样用会话音色念一段话（写进对话历史）：引擎插件的 /bridge/<key>/say。用户正在说话 / 上一条还没播完时由引擎排队。"""
+        try:
+            async with self._http.post(f"{self.bridge_url}/bridge/{self.key}/say", json={"text": text},
+                                       timeout=aiohttp.ClientTimeout(total=10)) as r:
+                return r.status == 200
+        except Exception as e:  # noqa: BLE001
+            log.warning("say failed: %s", e)
+            return False
+
+    async def tool_result(self, call_id: str | None, output: str, speak: bool = True, final: bool = True, say: str | None = None) -> bool:
         try:
             async with self._http.post(f"{self.bridge_url}/bridge/{self.key}/result", json={"call_id": call_id, "output": output, "speak": speak},
                                        timeout=aiohttp.ClientTimeout(total=10)) as r:
@@ -165,53 +202,71 @@ class VllmOmniAdapter:
 
 
 class V2Adapter:
-    """Sophon-Realtime v2 (29B) through the open package's own gateway (serve.sh, ws /v1/realtime).
+    """Sophon-Realtime v2 (29B) served by its tool gateway (v2gw_t5, OpenAI-Realtime style /v1/realtime).
 
-    The v2 gateway speaks OpenAI Realtime with client tools on the same socket, so there is no tool bridge:
-    - tools go in session.update (session.tools); a call comes back as {"type": "tool_call", call_id, name, arguments} and its result
-      goes back as {"type": "tool_result", call_id, output}; the answer written from the result arrives as a new response;
-    - the v2 gateway does its own turn-taking and barge-in; cancel() sends response.cancel;
-    - there is no verbatim say and no note without a call: say() returns False, tool_result(None, ...) returns False;
-    - a result the model should not mention (speak=False) is sent with a short "do not mention" line in front, which the v2 model follows.
+    Same small event stream as VllmOmniAdapter. Differences (12-08, gateway-1.0.0-rc6):
+    - tool calls arrive on the same websocket ({"type": "tool_call"}), results go back as {"type": "tool_result"}; no HTTP bridge;
+    - the v2 gateway does its own turn-taking: commit / clear / cancel are no-ops, so v2 is full-duplex only (no half-duplex);
+    - no verbatim say (SPEAK -> "unsupported"); a note without a pending call is not accepted;
+    - speak=False results are sent with a "do not mention" marker (the v2 thinker reads it and stays silent about it).
+    Selected with SOPHON_LIVE_ENGINE=v2.
+
+    12-09 (gateway-1.0.0-rc7, v2 harness backend v2h.py): with the v2h backend
+    - say -> {"type": "session.say"} (verbatim in the session voice, device SPEAK / tool cues);
+    - a note (tool_result without call_id) -> {"type": "session.note"};
+    - results carry final (a progress update is final=false and does not close the call); a call left with only
+      progress updates is closed with the last one after V2_FINAL_IDLE_S (SOPHON_LIVE_V2_FINAL_IDLE_S, default 25 s);
+    - camera frames ride along with the audio (video_frames), as with the v1 engines;
+    - a final handoff result carries say (the 【说】 text): v2h says it verbatim (the persona must not reword the back office's script).
+    v2gw_t5 (the 12-06 tool gateway) ignores session.say / session.note / final; SOPHON_LIVE_V2_SAY=0 keeps the old "unsupported".
     """
 
-    SILENT = "(Handled in the background. Do not mention this or read it out.) "
+    SILENT = "（后台已处理，不需要再提这件事，也不要说出这段话。）"
 
-    def __init__(self, url: str):
-        self.url = url
-        self.ws = None
-        self.q: asyncio.Queue = asyncio.Queue()
-        self.cfg: dict = {}
-        self._tasks: list = []
-        self._closed = False
-        self._ack: asyncio.Future | None = None
+    def __init__(self, url: str, bridge_url: str = ""):
+        self.url = url; self.bridge_url = bridge_url
+        self.ws = None; self.q: asyncio.Queue = asyncio.Queue(); self.cfg: dict = {}; self._tasks: list = []; self._closed = False
+        self.key = uuid.uuid4().hex[:12]; self._http = None
+        self._open: dict = {}   # call_id -> (last progress output, promote timer)
+        self.final_idle = float(os.environ.get("SOPHON_LIVE_V2_FINAL_IDLE_S", "25"))
+        self.can_say = os.environ.get("SOPHON_LIVE_V2_SAY", "1") != "0"
+        self._ack = None   # session.updated wait (set_instructions)
 
-    async def start(self, *, instructions: str, voice: str, lang: str, tools: list, history: list) -> None:
+    async def start(self, *, instructions: str, voice: str, lang: str, tools: list, history: list, tts_lang: str = "", turn_mode: str = "") -> None:
         self.ws = await websockets.connect(self.url, max_size=None, compression=None, open_timeout=15)
+        self.cfg = {"instructions": instructions, "voice": voice, "tools": tools or [], "extra_body": {"language": lang}}   # session.tools: read by the v2 engine and the open-package gateway alike
         while True:
             e = json.loads(await asyncio.wait_for(self.ws.recv(), 30))
             if e.get("type") == "session.created":
                 break
             if e.get("type") == "error":
                 raise RuntimeError(f"engine refused the session: {e.get('error')}")
-        self.cfg = {"instructions": instructions, "voice": voice, "tools": tools or [], "extra_body": {"language": lang}}
         await self.ws.send(json.dumps({"type": "session.update", "session": self.cfg}))
         self._tasks = [asyncio.create_task(self._recv())]
 
-    async def send_audio(self, f32: np.ndarray) -> None:
+    async def send_audio(self, f32: np.ndarray, frame: str | None = None) -> None:
         if self.ws is None or self._closed:
             return
-        await self.ws.send(json.dumps({"type": "input_audio_buffer.append", "audio": base64.b64encode(f32.astype("<f4").tobytes()).decode(),
-                                       "format": "pcm_f32le", "sample_rate_hz": 16000}))
+        ev = {"type": "input_audio_buffer.append", "audio": base64.b64encode(f32.astype("<f4").tobytes()).decode(), "format": "pcm_f32le", "sample_rate_hz": 16000}
+        if frame:
+            ev["video_frames"] = [frame]
+        await self.ws.send(json.dumps(ev))
 
-    async def set_instructions(self, text: str) -> tuple[bool, dict | None]:
-        """Change instructions / tools mid-call; waits up to 15 s for session.updated."""
+    async def commit(self) -> None: return None
+    async def clear_input(self) -> None: return None
+    async def cancel(self) -> None:
+        if self.ws is not None and not self._closed:   # (open package 12-11) the v2 engine really stops the reply
+            try: await self.ws.send(json.dumps({"type": "response.cancel"}))
+            except Exception as e: log.warning("cancel failed: %s", e)  # noqa: BLE001
+
+    async def set_instructions(self, text: str):
+        """Change instructions mid-call; waits up to 15 s for session.updated (as the v1 adapter)."""
         self.cfg["instructions"] = text
         if self.ws is None or self._closed:
             return False, {"code": "engine_closed", "message": "the engine session is closed"}
         self._ack = asyncio.get_running_loop().create_future()
         try:
-            await self.ws.send(json.dumps({"type": "session.update", "session": {"instructions": text, "tools": self.cfg.get("tools", [])}}))
+            await self.ws.send(json.dumps({"type": "session.update", "session": self.cfg}))
             return await asyncio.wait_for(self._ack, 15)
         except asyncio.TimeoutError:
             return False, {"code": "engine_timeout", "message": "the engine did not confirm session.update within 15 s"}
@@ -219,24 +274,44 @@ class V2Adapter:
             self._ack = None
 
     async def say(self, text: str) -> bool:
-        return False   # the v2 gateway has no verbatim say
-
-    async def cancel(self) -> None:
-        if self.ws is not None and not self._closed:
-            try:
-                await self.ws.send(json.dumps({"type": "response.cancel"}))
-            except Exception as e:  # noqa: BLE001
-                log.warning("cancel failed: %s", e)
-
-    async def tool_result(self, call_id: str | None, output: str, speak: bool = True) -> bool:
-        if not call_id or self.ws is None or self._closed:
+        if not self.can_say or not text or self.ws is None or self._closed:
             return False
         try:
-            await self.ws.send(json.dumps({"type": "tool_result", "call_id": call_id, "output": output if speak else self.SILENT + output}, ensure_ascii=False))
+            await self.ws.send(json.dumps({"type": "session.say", "text": text})); return True
+        except Exception as e:  # noqa: BLE001
+            log.warning("say failed: %s", e); return False
+
+    async def tool_result(self, call_id, output: str, speak: bool = True, final: bool = True, say: str | None = None) -> bool:
+        if self.ws is None or self._closed:
+            return False
+        if not call_id:   # a note: a silent hint for the model's next replies
+            if not self.can_say or not output:
+                return False
+            try:
+                await self.ws.send(json.dumps({"type": "session.note", "text": output})); return True
+            except Exception as e:  # noqa: BLE001
+                log.warning("note failed: %s", e); return False
+        old = self._open.pop(call_id, None)
+        if old is not None and old[1] is not None:
+            old[1].cancel()
+        if not final:
+            tm = asyncio.get_running_loop().call_later(self.final_idle, lambda: asyncio.ensure_future(self._promote(call_id)))
+            self._open[call_id] = (output, tm, speak)
+        try:
+            ev = {"type": "tool_result", "call_id": call_id, "final": bool(final), "speak": bool(speak), "output": output if speak else f"{self.SILENT}{output}"}
+            if say and speak and final:
+                ev["say"] = say       # the back office's own words for the user (handoff 【说】): v2h says them verbatim
+            await self.ws.send(json.dumps(ev, ensure_ascii=False))
             return True
         except Exception as e:  # noqa: BLE001
-            log.warning("tool_result failed: %s", e)
-            return False
+            log.warning("tool_result failed: %s", e); return False
+
+    async def _promote(self, call_id) -> None:
+        """only progress updates came for this call and then nothing for V2_FINAL_IDLE_S: the last one is the result"""
+        x = self._open.pop(call_id, None)
+        if x is not None:
+            log.info("v2: call %s closed with its last update after %.0f s without a final result", call_id, self.final_idle)
+            await self.tool_result(call_id, x[0], speak=x[2], final=True)
 
     async def _recv(self) -> None:
         try:
@@ -251,7 +326,10 @@ class V2Adapter:
                     if e.get("delta"):
                         await self.q.put({"t": "text", "delta": e["delta"], "rid": rid})
                 elif t == "response.done":
-                    await self.q.put({"t": "done", "rid": rid, "status": (e.get("response") or {}).get("status", "completed")})
+                    st = (e.get("response") or {}).get("status", "completed")
+                    if st == "cancelled":   # (open package 12-11) barge-in or response.cancel in the engine: drop that reply's audio not yet played
+                        await self.q.put({"t": "cancel", "rid": rid})
+                    await self.q.put({"t": "done", "rid": rid, "status": st})
                 elif t == "audio.cancelled":
                     await self.q.put({"t": "cancel"})
                 elif t == "tool_call":
@@ -276,8 +354,19 @@ class V2Adapter:
         self._closed = True
         for t in self._tasks:
             t.cancel()
+        for x in self._open.values():
+            if x[1] is not None:
+                x[1].cancel()
+        self._open.clear()
         try:
             if self.ws is not None:
                 await self.ws.close()
         except Exception:  # noqa: BLE001
             pass
+
+
+def make_adapter(url: str, bridge_url: str):
+    """SOPHON_LIVE_ENGINE=v2 -> Sophon-Realtime v2 (29B); otherwise the v1 vLLM-Omni engines (Tag / Flash / E2E)."""
+    if os.environ.get("SOPHON_LIVE_ENGINE", "").strip().lower() == "v2":
+        return V2Adapter(url, bridge_url)
+    return VllmOmniAdapter(url, bridge_url)

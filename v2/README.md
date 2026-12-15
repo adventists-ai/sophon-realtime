@@ -1,0 +1,30 @@
+# Sophon-Realtime v2: the full-duplex runtime
+
+The weights alone are a speech-in, speech-out realtime model. What makes them full-duplex is the runtime in this directory:
+DuplexJev answers a turn question ("has the user finished?") at pauses, and the runtime decides from those answers when to speak,
+when to stop, when a sound is only a backchannel, and how a cut reply goes on. Both parts ship together; deployments set
+environment variables, they do not change this code.
+
+| Path | What it is |
+|---|---|
+| `core/turn.py` | Turn-taking as a pure state machine (no network, no event loop): energy VAD, turn-question checkpoints, release, fallback, barge-in, merge, side gate. Engines feed audio and answers and carry out the actions it returns. |
+| `engine/gateway.py` | The engine: `ws /v1/realtime` (OpenAI Realtime events), `/v1/chat/completions`, thinker + speaker "think while speaking", streaming speech, vision, client tools, verbatim says, notes. |
+| `engine/prompts/` | System prompts, the turn questions (`turn_q.json`: the 6-option question used with `TURN_QV=3`). |
+| `tests/` | `equiv_turn.py` (decision-by-decision equivalence against a reference engine), `test_turn_side.py`, `protocol/gwerr_test.py`, `bc_test.py`, `simthr.py`. |
+
+The GPT-Live face (`/v1/live/sessions`) is `../live/` with `--engine-type v2`.
+
+## Turn-taking switches (environment)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TURN_CHECKS` / `TURN_THRS` | `0.2,0.35,0.5,0.8,1.3,2.0` / `0.8,0.7,0.55,0.4,0.3,0.2` | seconds of silence at which the turn question is asked, and the P(finished) that releases the reply |
+| `FALLBACK` | `1.4` | seconds of silence after which a reply is released whatever the model says |
+| `BARGE_MS` | `450` | user voice over a playing reply needed to stop it |
+| `TURN_QV` | `1` | `3` = the 6-option turn question (adds "only conditions so far" and "side talk / background") |
+| `SIDE_GATE` | `0` | `1` = backchannels and side talk neither stop a reply nor get answered; a reply they cut goes on (`SIDE_RESUME`, `BC_DROP`, `SIDE_THR` 0.5, `SIDE_THR_IDLE` 0.9). Needs `TURN_QV=3`. |
+| `META_CUT` | `0` | `1` = a filler the speaker continues with talk about its own instructions is not spoken |
+
+## Changing behaviour
+New behaviour comes in behind a switch that is off by default, with an equivalence run (`tests/equiv_turn.py`: every decision
+unchanged with the switch off), replay and benchmark numbers, then a canary before it becomes the default.
