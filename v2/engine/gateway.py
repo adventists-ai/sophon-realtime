@@ -69,7 +69,7 @@ CHECKS = [float(x) for x in E("TURN_CHECKS", "0.2,0.35,0.5,0.8,1.3,2.0").split("
 HOLDC, HOLD_MAX = E("HOLDC", "1") == "1", float(E("HOLD_MAX", 3.0)); FILL = {"en": [" Let me", " Hold on, let me"], "zh": [" 让我", " 等一下，我"]}; CONC = re.compile(r"answer is|答案是", re.I); VG = E("VG", "1") == "1"; VGN = E("VGN", "1") == "1"; NUMW = re.compile(r"\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\b|[一二三四五六七八九十两]个", re.I); VERD = re.compile(r"^\W*(yes|no|valid|invalid|true|false|是的|不是|对|不对)\b\W", re.I); ENDW, END_MAX = E("ENDW", "1") == "1", float(E("END_MAX", 8.0))
 VG2 = E("VG2", "1") == "1"
 if VG2: VERD = re.compile(VERD.pattern + r"|\b(is|are|was|were)\s+(not\s+)?(deductively\s+|logically\s+)?(valid|invalid)\b|\b(does|do)\s*(n.t|not)\s+(logically\s+)?follow\b|\bnot\s+valid\b|不成立|是成立", re.I)   # rel8: a validity verdict anywhere in a sentence is held while the thought is incomplete, not only at its start
-GW_VERSION = "v2-unify-dev"   # sophon-realtime v2 (unified engine); logged with every reply
+GW_VERSION = "v2.0.4-dev"   # set to the release tag when a runtime version is tagged (v2.0.1 shipped with the dev name by mistake)   # sophon-realtime v2 (unified engine); logged with every reply
 FALLBACK = float(E("FALLBACK", 1.4)); MERGE_S = float(E("MERGE_S", 8.0)); SPEC_AT, SPEC_MIN = float(E("SPEC_AT", 0.2)), 0.3; SPEC_SHORT = float(E("SPEC_SHORT", 0.05))   # rel9: short turns (< LONG_S s of speech) are prepared after SPEC_SHORT s of silence (fast everyday replies); long turns after SPEC_AT s, so the end of a long question is not cut from what the model reasons about
 # 12-09 (训练线, BK: v2 回到 v1 外壳灰度): the v1 duplex plugin's VAD constants and premature-reply merge rule; defaults = unchanged behaviour
 VAD_MIN, VAD_K, ONSET_FR = float(E("VAD_MIN", "0.012")), float(E("VAD_K", "3.5")), int(E("ONSET_FR", "5"))
@@ -82,6 +82,9 @@ TPL = {"en": ("Question: {q}", "Options:", "Answer with only the letter of the c
        "zh": ("问题：{q}", "选项：", "请只回答正确选项的字母。", "用户说：<|audio|>", "助手刚才说的是：“{c}”")}
 TQV3 = E("TURN_QV", "1") == "3"   # 6-option turn question (adds "only conditions so far" and "side talk / background"), the format the turn LoRAs are trained on; needed by SIDE_GATE
 if TQV3: TURN_Q = {k: (v[0], list(v[1])) for k, v in json.load(open(os.path.join(HERE, "prompts", "turn_q.json"), encoding="utf-8"))["3"].items()}
+FILL_HIST = E("FILL_HIST", "1") == "1"   # 0 = a filler the gateway started ("Let me…" / "让我…", written on by the speaker) is spoken but not kept in the conversation history (ops 12-15: fillers in the history were copied into later replies, "Let me guess, Let me guess…")
+FILL_ONCE = E("FILL_ONCE", "0") == "1"   # 1 = a filler sentence already spoken in this session is not spoken again; the reply holds quietly for the thought instead
+FNORM = lambda t: re.sub(r"[\W_]+", "", t.lower())
 META_CUT = E("META_CUT", "0") == "1"   # (ops request 12-15) a filler ("Let me" / "让我") the speaker continues with talk about its own instructions is not spoken; the reply holds quietly instead
 META_RE = re.compile(r"\b(the|my) (character|persona|role|instructions?|system prompt|reference facts|guidelines)\b|\bhow to (respond|reply|answer|introduce myself) naturally\b|\bthink about how (to|I)\b|怎么(自然|回答|回复|介绍自己)|(人设|设定|角色设定|提示词|系统提示|参考资料)", re.I)
 SIDE_LIVE = E("SIDE_LIVE", "1") == "1"   # the early side-gate question shows what the reply has said so far (not the previous reply)
@@ -397,7 +400,7 @@ async def speak1(s, sysp, hist, a64, reasoning, said, max_new, clause):
     return txt, eos
 class Sess:
     def __init__(self, ws, app):
-        self.ws, self.s = ws, app["s"]; self.lang = "en"; self.sysp = None; self.tsysp = None; self.hist = []; self.last_said = ""
+        self.ws, self.s = ws, app["s"]; self.lang = "en"; self.sysp = None; self.tsysp = None; self.hist = []; self.last_said = ""; self.fills_used = set()
         self.tp = TurnPolicy(TCFG); self.check_task = None; self.nresp = 0
         self.manual = False; self.mbuf = []; self.parts = []   # half duplex: audio since the last commit; committed / typed user parts not answered yet
         self.tools = []; self.pending = {}; self.notes = []; self.audio_end = 0.0; self.saying = 0; self.say_lock = asyncio.Lock(); self.say_gen = 0; self.silent = set(); self.says = {}; self.open_calls = {}; self.call_reuse = {}   # tools and says (from v2h); open_calls: TOOLS_ASYNC hand-offs waiting for their result
@@ -628,7 +631,7 @@ class Sess:
                     if SEG_LEAD > 0 and box["key"] is not None and buf_end is not None and buf_end - time.monotonic() > LEAD + SEG_LEAD:
                         await seg_close()   # rel6: the speech model would sit without text until the next clause is written: close the synthesis instead (a starved model drops or garbles the text that follows)
                     while buf_end is not None and buf_end - time.monotonic() > LEAD: await asyncio.sleep(0.02)
-                seen = st["ntok"]
+                seen = st["ntok"]; is_fill = False
                 if st.get("say_direct") and tdone():   # v2h: the back office's script (handoff 【说】) is said verbatim, a sentence per clause (long scripts: SEG_MAX segments)
                     sd = st.pop("say_direct").strip()
                     if not re.search(r"[。！？.!?…]$", sd): sd += "。" if self.lang == "zh" else "."
@@ -636,7 +639,7 @@ class Sess:
                 if st.get("say_q") and tdone():
                     txt = st["say_q"].pop(0); eos = not st["say_q"]; pre = None
                     if not said.strip() or said.rstrip()[-1:] in "。！？!?；;…，,": txt = txt.lstrip()
-                elif pre: ftxt, _ = await speak(s, sysp, hist, a64, tb(st, lvl), said + pre, 30, True); txt = pre + ftxt; eos = False; pre = None
+                elif pre: ftxt, _ = await speak(s, sysp, hist, a64, tb(st, lvl), said + pre, 30, True); txt = pre + ftxt; eos = False; pre = None; is_fill = True
                 else:
                     for k in range(4):
                         try: txt, eos, spoke = await clause(tb(st, lvl), said, 60); break
@@ -667,9 +670,11 @@ class Sess:
                     if tdone(): continue
                     F_ = FILL.get(self.lang, FILL["en"])
                     if fill < len(F_) and not self.tools:   # tool mode: no self-written filler (it invents results); hold quietly for the thought / tool call
-                        ftxt, _ = await speak(s, sysp, hist, a64, tb(st, lvl), said + F_[fill], 30, True); txt = F_[fill] + ftxt; eos = False; fill += 1
-                        if META_CUT and META_RE.search(ftxt):   # the filler would go on about the instructions: hold quietly instead (no filler)
-                            info["meta_cut"] = info.get("meta_cut", 0) + 1; info.setdefault("meta_text", []).append(ftxt[:80])
+                        ftxt, _ = await speak(s, sysp, hist, a64, tb(st, lvl), said + F_[fill], 30, True); txt = F_[fill] + ftxt; eos = False; fill += 1; is_fill = True
+                        if (META_CUT and META_RE.search(ftxt)) or (FILL_ONCE and FNORM(txt) in self.fills_used):
+                            # the filler would go on about the instructions (META_CUT), or this session already heard it (FILL_ONCE): hold quietly instead (no filler)
+                            if META_CUT and META_RE.search(ftxt): info["meta_cut"] = info.get("meta_cut", 0) + 1; info.setdefault("meta_text", []).append(ftxt[:80])
+                            else: info["fill_rep"] = info.get("fill_rep", 0) + 1
                             await seg_close(); t_h = time.monotonic(); held = True
                             while not (st["done"] or st["closed"]) and time.monotonic() - t_h < HOLD_MAX: await asyncio.sleep(0.05)
                             info["held_s"] = round(time.monotonic() - t_h, 2); continue
@@ -681,6 +686,8 @@ class Sess:
                         info["held_s"] = round(time.monotonic() - t_h, 2); continue
                 await start()
                 if txt.strip(): box.pop("lstrip", None)
+                if is_fill:
+                    r.setdefault("fills", []).append(txt); self.fills_used.add(FNORM(txt))
                 said += txt; r["said"] = said; ncl += 1; await self.send(type="response.output_text.delta", response_id=rid, delta=txt)
                 spoken = re.sub(r"[*#_`~]" if TAGS else r"[*#_`~>]", "", txt).strip()
                 if spoken:
@@ -730,7 +737,10 @@ class Sess:
             except Exception: pass
             if tts is not None: await tts.close()
             if r.get("released") and said.strip() and not r.get("merged"):
-                self.hist.append({"user": a64, "text": (said + "".join(r.get("say_extra", []))).strip(), "tool_msgs": st.get("tool_msgs") or []}); self.last_said = said.strip()
+                htxt = said
+                if not FILL_HIST:
+                    for f_ in r.get("fills", []): htxt = htxt.replace(f_, "", 1)
+                self.hist.append({"user": a64, "text": (htxt + "".join(r.get("say_extra", []))).strip(), "tool_msgs": st.get("tool_msgs") or []}); self.last_said = said.strip()
             self.tp.reply_done(r)
             info.update(gw=GW_VERSION, wait=r.get("wait"), why=r.get("why_rel"), merged=bool(r.get("merged")), user_sec=round(len(base64.b64decode(a64)) / 32000, 1) if isinstance(a64, str) and a64 else 0, text_in=(a64.get("text") or "")[:200] if isinstance(a64, dict) else None, reply=said[:600], thought=st["text"][-400:], ts=round(time.time(), 3), sid=getattr(self, "sid", None), lang=self.lang, max_pf=round(self.max_pf, 3), calls=[{k: v for k, v in c.items()} for c in st.get("calls", [])]); LOG.write(json.dumps(info, ensure_ascii=False) + "\n"); LOG.flush()
 _SAY_SPLIT = re.compile(r"(?<=[。！？!?…；;\n])")
