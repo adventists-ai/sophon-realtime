@@ -23,6 +23,7 @@ The GPT-Live face (`/v1/live/sessions`) is `../live/` with `--engine-type v2`.
 | `BARGE_MS` | `450` | user voice over a playing reply needed to stop it |
 | `TURN_QV` | `1` | `3` = the 6-option turn question (adds "only conditions so far" and "side talk / background") |
 | `SIDE_GATE` | `0` | `1` = backchannels and side talk neither stop a reply nor get answered; a reply they cut goes on (`SIDE_RESUME`, `BC_DROP`, `SIDE_THR` 0.5, `SIDE_THR_IDLE` 0.9). Needs `TURN_QV=3`. |
+| `BARE_DEFAULT` | `0` | `1` = a session without instructions gets no identity text; who the model is comes from the weights. `extra_body.think_instructions` in `session.update` gives the thinker its own system prompt (unset = the same as `instructions`). |
 | `META_CUT` | `0` | `1` = a filler the speaker continues with talk about its own instructions is not spoken |
 
 ## Changing behaviour

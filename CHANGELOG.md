@@ -4,6 +4,12 @@ One version number for each Sophon-Realtime family (v1: Tag, Flash, E2E; v2: 29B
 repository, the weights on Hugging Face / ModelScope (git tags with the same name, so `revision="v2.0.2"` pins a build) and the
 `sophon-realtime` package on PyPI. Each entry says which builds changed. Second digit: new features or new weights; third digit: fixes only.
 
+## Unreleased: v2 runtime
+
+- `extra_body.think_instructions` in `session.update`: the thinker can get its own system prompt (unset = the same as `instructions`, as before).
+- `BARE_DEFAULT=1` (off by default): a session without instructions gets no identity text, so who the model is comes from the weights. For the
+  next speaker / thinker LoRAs, which learn the default identity and follow a character given in the system prompt.
+
 ## v2.0.2 (2026-12-15): v2 talker that ends short replies cleanly
 
 Weights. Tags `v2.0.2` on all four v2 repos on Hugging Face and ModelScope; `v2.0.0` marks the launch files.
