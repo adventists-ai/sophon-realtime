@@ -10,31 +10,32 @@ All four v2 repos on Hugging Face and ModelScope: `Sophon-Realtime-v2-29B`, `-29
 
 - **Short replies end cleanly** ([#36](https://github.com/adventists-ai/sophon-realtime/issues/36), thanks @brandonulrich for the clips and the measuring script). The talker sometimes kept running for seconds after the last word, mostly on short English and German replies.
 - **Cause: our own talker fine-tune.** The sound-tag data were mostly short clips. The #24 fix for long replies stopped those short clips from teaching where speech ends. Our base-model replay was Chinese only, and the training script did not shuffle, so the last stage saw only short tagged clips. Short non-Chinese replies never learned where to stop.
-- **Fix: retrained from the base talker.** Shuffled data, a re-balanced length mix (new 8–40 s samples) and base-model replay in 10 languages.
-- **Results.** 180 clips (60 sentences × 3: English and German from #36, plus Chinese). Before = the old talker; now = the new talker with the updated plugin.
+- **Fix: retrained from the base talker.** Shuffled data, a re-balanced length mix (new 8–40 s samples) and base-model replay in 10 languages. The model now ends replies on its own; no extra stopping rule in the engines.
+- **Results.** Short replies: 180 clips (60 sentences × 3: English and German from #36, plus Chinese). Multi-sentence replies: 50 spoken Big Bench Audio answers, streamed the way the gateway streams them.
 
-  | | Before | Now |
+  | | Old talker | New talker |
   |---|---|---|
-  | Silence after the last word > 2 s | 8 | 0 |
-  | Silence after the last word > 1 s | 46 | 0 |
-  | Longest silence | 13.2 s | 0.9 s |
+  | Short replies, full precision: silence after the last word > 2 s / > 1 s | 8 / 46 | 0 / 2 |
+  | Short replies, full precision: longest | 13.2 s | 1.1 s |
+  | Short replies, 4-bit: > 2 s / > 1 s | 2 / 32 | 0 / 2 |
+  | Short replies, 4-bit: longest | 7.2 s | 1.1 s |
+  | Multi-sentence replies, word error rate: full precision / 4-bit | 2.6% / 4.0% | 2.5% / 1.9% |
   | Long replies complete (#24 set) | 37/40 | 39/40 |
-  | Spoken Big Bench Audio answers, > 1 s of silence at the end (200 questions) | 43 | 0 |
-  | Spoken Big Bench Audio answers, longest silence at the end | 5.3 s | 0.96 s |
 
   Other measurements:
-  - Word error rate: English 5.9% (was 5.3%), German 1.6% (was 3.6%), Chinese 10.5% (was 13.1%).
+  - Word error rate on the short set: English 5.9% (was 5.3%), German 1.6% (was 3.6%), Chinese 10.5% (was 13.1%).
   - Same voice: speaker similarity 0.96–0.97, against 0.96–0.98 for the old talker re-run against itself.
   - Sound tags: no false laughs on plain English (was 12%); coughs and sighs come out more often.
-- **Safety net in the engines.** The GPU plugin `plugins/sophon_stream_tts.py` and the MLX `charstream.py` end a reply when the talker has read all of the text and about 1 s of silence follows. Set `SOPHON_TTS_SIL_WIN=0` to turn it off in the plugin. The GGUF engine already trims trailing silence.
 - **Changed files** (same format, drop-in):
   - `talker/model.safetensors` in 29B, 4bit and MLX;
   - `plugins/sophon_stream_tts.py` in 29B and 4bit;
-  - `charstream.py` in MLX;
   - `Sophon-TTS-Flash-{BF16,Q8_0,Q4_K_M}.gguf` and `mmproj-Sophon-TTS-Flash-F16.gguf` in GGUF.
-  
+
   Re-download them; nothing else changed.
-- **If you downloaded `plugins/sophon_stream_tts.py` on 2026-12-15 between 00:43 and 01:22 UTC, download it again.** That first version armed the silence check too early and could drop sentences from the middle of long replies. The current file is sha256 `4f0cbc648628…`.
+- **Plugin change.** The runaway cap (the hard stop for a talker that never ends) now counts text tokens instead of characters. It was about 4× too loose.
+- **A silence guard was online for a few hours on 2026-12-15 and has been removed.** For a few hours on 2026-12-15, `plugins/sophon_stream_tts.py` and the MLX `charstream.py` carried that guard, and one early version of it could drop sentences from long replies. If you downloaded either file that day, download it again. The current files:
+  - `plugins/sophon_stream_tts.py`: sha256 `8a863719ec7d…`;
+  - `charstream.py`: sha256 `e8fc76f67339…`, the same file as before the update.
 - Still open: the sounds *before* speech (start clicks, inhales) from #36.
 
 ## Unreleased (2026-12-09): v2 open package update
