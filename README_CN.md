@@ -88,7 +88,7 @@
 |---|---|---|
 | 🧠 [**边说边想**](#边说边想) | 👂 [**听得出你怎么说**](#听得出你怎么说) | 👀 [**看得见**](#看得见) |
 | 🎙️ [**零样本克隆任意音色**](#零样本声音克隆) | 🛠️ [**调用你的工具 · Live 模式**](#live-模式兼容-openai-gpt-live) | 🎭 [**任意角色 · 人格 harness · 酒馆**](#任意角色) |
-| 🌍 [**14 种语言**](#多语言) | 🔌 [**LiveKit · Pipecat · 酒馆**](#生态集成) | 📞 [**打电话给它：+1 650-547-4466**](#随时随地试用) |
+| 🌍 [**14 种语言**](#多语言) | 🔌 [**LiveKit · Pipecat · 酒馆 · OpenClaw**](#生态集成) | 📞 [**打电话给它：+1 650-547-4466**](#随时随地试用) |
 
 ### 边说边想
 
@@ -228,6 +228,7 @@ v1 家族里，Live 模式要用 32B 版，4B 版暂不支持委派。协议覆�
 
 - **[LiveKit Agents 和 Pipecat](docs/frameworks_CN.md)**：把 Sophon-Realtime 作为智能体的实时模型，Realtime 模式（`livekit-plugins-sophon`，或 Pipecat 的 OpenAI Realtime 服务）和 Live 模式（GPT-Live 客户端委派）都可以。实测框架只多约 0.05 秒。
 - **[酒馆 SillyTavern](https://github.com/adventists-ai/sophon-sillytavern)**：和角色全双工语音通话。在酒馆 → 扩展 → 安装扩展里安装，连接自己的 Sophon-Realtime 服务器或 API。
+- **[OpenClaw Talk](docs/openclaw.md)**：让 Sophon 做 [OpenClaw](https://github.com/openclaw/openclaw) 的实时语音。在 OpenClaw 的网页端或 iOS App 里直接对话；需要查日历、邮件、文件或上网时，Sophon 把问题交给 OpenClaw 的 agent，再把结果说出来。目前支持 v1 32B、Apple 芯片 Mac（32 GB 内存以上），已用真实 Talk 通话端到端测过；v2 和 GPU 版在接入中。指南由社区贡献者 [@brandonulrich](https://github.com/brandonulrich) 编写并实测（英文）。
 
 ### 随时随地试用
 
