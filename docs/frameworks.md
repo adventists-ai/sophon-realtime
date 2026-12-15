@@ -13,6 +13,8 @@ Your agent code stays the same; only the address changes. Turn-taking runs on th
 LiveKit / Pipecat agent ──Realtime or GPT-Live──▶ Sophon Live gateway (:8780) ──▶ Sophon engine (:8000, one GPU)
 ```
 
+Using Sophon as the realtime voice of [OpenClaw](https://github.com/openclaw/openclaw) Talk instead: see [openclaw.md](openclaw.md).
+
 ## 1. Start the model and the gateway (your GPU server)
 
 ```bash
