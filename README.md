@@ -88,7 +88,7 @@ One model, the whole voice stack. All of it runs in the [Space](https://huggingf
 |---|---|---|
 | 🧠 [**Thinks while it talks**](#thinks-while-it-talks) | 👂 [**Hears how you say it**](#hears-how-you-say-it) | 👀 [**Sees**](#sees) |
 | 🎙️ [**Clones any voice**](#zero-shot-voice-cloning) | 🛠️ [**Calls your tools · Live mode**](#live-mode-openai-gpt-live-compatible) | 🎭 [**Any character · persona harness · SillyTavern**](#any-character) |
-| 🌍 [**14 languages**](#languages) | 🔌 [**LiveKit · Pipecat · SillyTavern**](#integrations) | 📞 [**Call it: +1 650-547-4466**](#try-it-anywhere) |
+| 🌍 [**14 languages**](#languages) | 🔌 [**LiveKit · Pipecat · SillyTavern · OpenClaw**](#integrations) | 📞 [**Call it: +1 650-547-4466**](#try-it-anywhere) |
 
 ### Thinks while it talks
 
@@ -228,6 +228,7 @@ By language:
 
 - **[LiveKit Agents and Pipecat](docs/frameworks.md)**: Sophon-Realtime as the realtime model of your agent, in Realtime mode (`livekit-plugins-sophon`, or Pipecat's OpenAI Realtime service) or Live mode (GPT-Live with client delegation). Measured: the frameworks add about 0.05 s.
 - **[SillyTavern](https://github.com/adventists-ai/sophon-sillytavern)**: full-duplex voice calls with your character. Install from SillyTavern → Extensions → Install extension; point it at your own Sophon-Realtime server or the API.
+- **[OpenClaw Talk](docs/openclaw.md)**: Sophon as the realtime voice of [OpenClaw](https://github.com/openclaw/openclaw). Talk to it from OpenClaw's browser client or iOS app. When a question needs your calendar, mail, files or the web, Sophon hands it to OpenClaw's agent and speaks the answer. Today: the v1 32B on an Apple-silicon Mac (32 GB or more), tested end to end with real Talk sessions; v2 and the GPU builds are next. Guide written and tested by [@brandonulrich](https://github.com/brandonulrich).
 
 ### Try it anywhere
 
