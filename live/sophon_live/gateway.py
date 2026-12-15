@@ -1150,7 +1150,8 @@ def main() -> None:
     ap.add_argument("--path", default="/v1/live/sessions")
     ap.add_argument("--mlx-root", default=os.environ.get("SOPHON_MODELS", os.path.expanduser("~/sophon-mac/models")), help="--engine mlx: the Mac install's model directory")
     ap.add_argument("--mlx-lang", default=os.environ.get("SOPHON_LIVE_LANG", "en"), help="--engine mlx: the language the model is loaded for (zh or en)")
-    ap.add_argument("--mlx-voice", default="chelsie", help="--engine mlx: one of the built-in voices")
+    ap.add_argument("--mlx-voice", default="chelsie",
+                    help="--engine mlx: one of the built-in voices; with the v2 engine also a 3-12 s recording (WAV, FLAC) of the voice to clone")
     args = ap.parse_args()
     os.environ["SOPHON_LIVE_ENGINE"] = args.engine_type   # make_adapter / the realtime face read the engine type from here
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")

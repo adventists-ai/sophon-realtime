@@ -94,7 +94,7 @@ The other scripts take the model folder as their first argument. Run them from t
 
 **Typing.** While `live.py` runs you can also type a message and press Enter. It is answered by voice like a spoken turn (whatever is playing stops) and stays in the conversation, so speech and text can be mixed. In `sim.py` scripts the step is `type:TEXT`, e.g. `"type:What is the capital of Canada?,wait_reply,say:q1.wav,wait_reply"`.
 
-**Voice cloning.** `sophon-v2 --voice my_voice.wav` (a 3–12 s recording of one speaker) speaks with that voice; `speaker_encoder.safetensors` (the talker's own speaker encoder, 24 MB) turns the recording into the voice. In `sim.py`: `SIM_VOICE=my_voice.wav`. Only clone your own voice or a voice you have permission to use.
+**Voice cloning.** `sophon-v2 --voice my_voice.wav` (a 3–12 s recording of one speaker) speaks with that voice; `speaker_encoder.safetensors` (the talker's own speaker encoder, 24 MB) turns the recording into the voice. In `sim.py`: `SIM_VOICE=my_voice.wav`. In live mode: `SOPHON_MLX_VOICE=/path/my_voice.wav bash mac_v2/start_live.sh` (the gateway's `--mlx-voice`); the recording is checked before the model loads, the voice then holds for every conversation of that process, and a client's `voice` setting cannot name a file. Only clone your own voice or a voice you have permission to use.
 
 Without a microphone, play recorded speech into the engine at real-time speed and get the conversation back as a wav
 (left channel = user, right channel = model):

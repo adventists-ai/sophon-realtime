@@ -9,7 +9,8 @@
 #      SOPHON_LIVE_REALTIME_KEYS_FILE (one key per line: /v1/realtime then needs Authorization: Bearer <key>; unset, it needs none),
 #      SOPHON_LIVE_ASR (the input transcript model, default mlx-community/Qwen3-ASR-0.6B-8bit; set it empty for none),
 #      SOPHON_MAC_V2_DIR (another folder with a v2 engine.py; default this folder),
-#      SOPHON_MAC_V2_TOOLS (1: function calling for sessions that declare tools; default off)
+#      SOPHON_MAC_V2_TOOLS (1: function calling for sessions that declare tools; default off),
+#      SOPHON_MLX_VOICE (a built-in voice, default chelsie, or a 3-12 s recording of the voice to clone: /path/my_voice.wav)
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; H="${SOPHON_HOME:-$HOME/sophon-mac-v2}"
 PY="$H/.venv/bin/python"; [ -x "$PY" ] || { echo "no Python environment at $H/.venv: run bash mac_v2/install.sh first"; exit 1; }
@@ -17,4 +18,4 @@ M="${SOPHON_MODELS:-$H/models}"; [ -d "$M/thinker_mlx" ] || { echo "no v2 model 
 export SOPHON_MAC_VERSION=2 SOPHON_LIVE_LANG="${LANG_:-en}"
 cd "$HERE/../live"
 exec "$PY" -m sophon_live.gateway --engine mlx --mlx-root "$M" --mlx-lang "${LANG_:-en}" --asr "${SOPHON_LIVE_ASR-mlx-community/Qwen3-ASR-0.6B-8bit}" \
-  --host "${LIVE_HOST:-127.0.0.1}" --port "${LIVE_PORT:-8780}"
+  --host "${LIVE_HOST:-127.0.0.1}" --port "${LIVE_PORT:-8780}" --mlx-voice "${SOPHON_MLX_VOICE:-chelsie}"
