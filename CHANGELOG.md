@@ -7,6 +7,9 @@ repository, the weights on Hugging Face / ModelScope (git tags with the same nam
 ## Unreleased: v2 runtime
 
 - `extra_body.think_instructions` in `session.update`: the thinker can get its own system prompt (unset = the same as `instructions`, as before).
+- `FILL_HIST=0` / `FILL_ONCE=1` (both off by default): fillers the engine starts ("Let me…", "让我…") stay out of the history, and a filler is not
+  repeated within a session. Live logs showed fillers copied into later replies ("Let me guess, Let me guess, Hold on…").
+- `GW_VERSION` in the logs now names the next runtime version (v2.0.1 shipped with the development name).
 - `BARE_DEFAULT=1` (off by default): a session without instructions gets no identity text, so who the model is comes from the weights. For the
   next speaker / thinker LoRAs, which learn the default identity and follow a character given in the system prompt.
 
