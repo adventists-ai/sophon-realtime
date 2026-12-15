@@ -45,7 +45,7 @@ class V2AdapterTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await self.a.tool_result("c2", "done", speak=False))
         await asyncio.sleep(0.1)
         res = [e for e in self.fake.got if e["type"] == "tool_result"]
-        self.assertEqual(res[0], {"type": "tool_result", "call_id": "c1", "output": "Sunny, 20 C"})
+        self.assertEqual({k: res[0][k] for k in ("type", "call_id", "output")}, {"type": "tool_result", "call_id": "c1", "output": "Sunny, 20 C"})   # final / speak ride along for the v2 engine
         self.assertTrue(res[1]["output"].startswith(adapters.V2Adapter.SILENT))
 
     async def test_string_arguments_are_parsed(self):
@@ -53,8 +53,10 @@ class V2AdapterTest(unittest.IsolatedAsyncioTestCase):
         e = await asyncio.wait_for(self.a.q.get(), 2)
         self.assertEqual(e["arguments"], {"city": "Oslo"})
 
-    async def test_no_say_and_no_note(self):
-        self.assertFalse(await self.a.say("hello")); self.assertFalse(await self.a.tool_result(None, "a note"))
+    async def test_say_and_note_go_to_the_engine(self):
+        # the unified v2 engine (v2/engine) says a text verbatim (session.say) and takes a silent note (session.note); SOPHON_LIVE_V2_SAY=0 turns both off
+        self.assertTrue(await self.a.say("hello")); self.assertTrue(await self.a.tool_result(None, "a note")); await asyncio.sleep(0.1)
+        self.assertIn({"type": "session.say", "text": "hello"}, self.fake.got); self.assertIn({"type": "session.note", "text": "a note"}, self.fake.got)
 
     async def test_audio_text_done_and_cancel(self):
         pcm = (np.ones(240) * 1000).astype("<i2").tobytes()

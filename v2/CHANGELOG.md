@@ -1,0 +1,10 @@
+# v2 runtime changelog
+
+## unreleased (v2-unify)
+- One engine for every v2 deployment: the online gateway (v2gw-1.0.1), the Live / harness backend (v2h-0.1.4) and the open
+  package's gateway are merged into `engine/gateway.py`; turn-taking moved to `core/turn.py` with every decision unchanged
+  (equivalence: 800 synthetic sessions, 0 differences).
+- Protocol: a bad event gets an error event and the session stays open; `response.cancel` with nothing active and a
+  `tool_result` for an unknown call answer with errors.
+- Client tools with progress results (`final=false`), verbatim `session.say`, `session.note` (from the harness backend).
+- New switches, off by default: `SIDE_GATE` (+ `TURN_QV=3`), `META_CUT`, `PAD_MAX`.

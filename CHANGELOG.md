@@ -4,6 +4,21 @@ One version number for the whole Sophon-Realtime v1 family: the code in this rep
 ModelScope (git tags with the same name) and the `sophon-realtime` package on PyPI. Each entry says which builds changed.
 Second digit: new features or new weights; third digit: fixes only.
 
+## v2.0.1 (2026-12-15): v2 runtime in one place
+
+Code only, no new weights. The v2 runtime (`v2/`) and the Live gateway (`live/`) now live in this repository; deployments and the
+open packages take them from this tag.
+
+- **One engine** (`v2/engine/gateway.py`) for every v2 deployment, with turn-taking as a separate state machine (`v2/core/turn.py`).
+  With every new switch off it makes the same turn-taking decisions as before (800 synthetic sessions, 0 differences).
+- **Engine features gathered in**: client tools with progress results and the OpenAI Realtime events (`response.function_call_arguments.done`,
+  `function_call_output` items), verbatim `session.say`, `session.note`, `/v1/chat/completions` with tools and pictures; a bad event gets an
+  error and the session stays open; a tool call is no longer lost when the user cuts the reply.
+- **New switches, off by default**: `SIDE_GATE` (with `TURN_QV=3`): backchannels and side talk over a reply neither stop it nor get answered,
+  and a reply they cut goes on; `META_CUT`; `PAD_MAX`. Replay of 110 real sessions with `SIDE_GATE=1 SIDE_IDLE=0`: score 69.1 vs 65.9.
+- **Live**: one gateway instead of three copies; the v2 adapter takes progress results, cancels in the engine, and passes says and notes.
+- Checks: Big Bench Audio 200 (two rounds) within run-to-run spread of the previous engine; open-package protocol check 31/32; Live check 7/7.
+
 ## Unreleased (2026-12-15): v2 talker update, no long silence after short replies
 
 All four v2 repos on Hugging Face and ModelScope: `Sophon-Realtime-v2-29B`, `-29B-4bit`, `-29B-MLX`, `-29B-GGUF`.
