@@ -820,7 +820,7 @@ async def _sess_say(self, text, hist_add=True):
                 try: await tts.close()
                 except Exception: pass
 Sess.say = _sess_say
-BENIGN_EV = {"conversation.item.truncate", "conversation.item.delete", "conversation.item.retrieve", "output_audio_buffer.clear", "input_audio_buffer.clear_all"}
+BENIGN_EV = {"conversation.item.truncate", "conversation.item.delete", "conversation.item.retrieve", "output_audio_buffer.clear", "input_audio_buffer.clear_all", "session.heartbeat"}   # session.heartbeat: keep-alive some API gateways send every ~20 s (12-16: each one got an error)
 async def realtime(req):
     ws = web.WebSocketResponse(max_msg_size=0); await ws.prepare(req); se = Sess(ws, req.app); se.sid = req.headers.get("X-Studio-Session") or f"sess_{id(se)}"; await se.send(type="session.created", session={"id": f"sess_{id(se)}"})
     try:

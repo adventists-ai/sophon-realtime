@@ -7,6 +7,7 @@ repository, the weights on Hugging Face / ModelScope (git tags with the same nam
 ## Unreleased: v2 runtime
 
 - `extra_body.think_instructions` in `session.update`: the thinker can get its own system prompt (unset = the same as `instructions`, as before).
+- `session.heartbeat` (a keep-alive some API gateways send) is accepted silently instead of answered with an `unknown_event` error.
 - `FILL_HIST=0` / `FILL_ONCE=1` (both off by default): fillers the engine starts ("Let me…", "让我…") stay out of the history, and a filler is not
   repeated within a session. Live logs showed fillers copied into later replies ("Let me guess, Let me guess, Hold on…").
 - `GW_VERSION` in the logs now names the next runtime version (v2.0.1 shipped with the development name).
