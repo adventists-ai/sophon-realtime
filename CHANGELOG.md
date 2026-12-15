@@ -1,8 +1,18 @@
 # Changelog
 
-One version number for the whole Sophon-Realtime v1 family: the code in this repository (Tag, Flash, E2E, Live), the weights on Hugging Face /
-ModelScope (git tags with the same name) and the `sophon-realtime` package on PyPI. Each entry says which builds changed.
-Second digit: new features or new weights; third digit: fixes only.
+One version number for each Sophon-Realtime family (v1: Tag, Flash, E2E; v2: 29B, 29B-4bit, 29B-MLX, 29B-GGUF): the code in this
+repository, the weights on Hugging Face / ModelScope (git tags with the same name, so `revision="v2.0.2"` pins a build) and the
+`sophon-realtime` package on PyPI. Each entry says which builds changed. Second digit: new features or new weights; third digit: fixes only.
+
+## v2.0.2 (2026-12-15): v2 talker that ends short replies cleanly
+
+Weights. Tags `v2.0.2` on all four v2 repos on Hugging Face and ModelScope; `v2.0.0` marks the launch files.
+
+- The retrained talker and the plugin change described under "v2 talker update" below, together with the open package update of
+  2026-12-09 (tools, vision, voice cloning, half duplex, Live fixes), which had no version number until now.
+- Known issue: the new talker starts speaking about 0.3 s later than the launch talker (quiet frames before the first word).
+  A fix is being trained; until then, `revision="v2.0.0"` gives the launch talker.
+- The v2.0.1 runtime is not in the Hugging Face / ModelScope packages yet; they still ship their own gateway.
 
 ## v2.0.1 (2026-12-15): v2 runtime in one place
 
@@ -19,7 +29,7 @@ open packages take them from this tag.
 - **Live**: one gateway instead of three copies; the v2 adapter takes progress results, cancels in the engine, and passes says and notes.
 - Checks: Big Bench Audio 200 (two rounds) within run-to-run spread of the previous engine; open-package protocol check 31/32; Live check 7/7.
 
-## Unreleased (2026-12-15): v2 talker update, no long silence after short replies
+## v2 talker update (in v2.0.2): no long silence after short replies
 
 All four v2 repos on Hugging Face and ModelScope: `Sophon-Realtime-v2-29B`, `-29B-4bit`, `-29B-MLX`, `-29B-GGUF`.
 
@@ -53,7 +63,7 @@ All four v2 repos on Hugging Face and ModelScope: `Sophon-Realtime-v2-29B`, `-29
   - `charstream.py`: sha256 `e8fc76f67339…`, the same file as before the update.
 - Still open: the sounds *before* speech (start clicks, inhales) from #36.
 
-## Unreleased (2026-12-09): v2 open package update
+## v2 open package update (in v2.0.2, 2026-12-09)
 
 Hugging Face and ModelScope, `Sophon-Realtime-v2-29B` and `Sophon-Realtime-v2-29B-4bit`:
 
