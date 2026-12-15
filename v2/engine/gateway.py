@@ -16,7 +16,7 @@ One process per deployment. It talks to
   (2) a vLLM-Omni server holding Sophon-TTS-Flash, through its streaming-text websocket (/v1/audio/speech/stream).
 It serves ws /v1/realtime (a subset of the OpenAI Realtime events) and GET /health.
 
-Client -> server:  session.update {session: {instructions?, extra_body: {language: "en"|"zh"}}}
+Client -> server:  session.update {session: {instructions?, extra_body: {language: "en"|"zh", think_instructions?}}}  (think_instructions: the thinker's own system prompt; unset = same as instructions)
                    input_audio_buffer.append {audio: base64, format: "pcm16" (default) | "pcm_f32le"}   16 kHz mono, send continuously (silence included)
                    input_image_buffer.append {image: base64 JPEG/PNG or data URL}   vision: the newest picture is shown with what the user says next
                        (also accepted: "video_frames": [base64 JPEG] inside input_audio_buffer.append, about 1 frame/s for a camera); a frame counts
@@ -52,6 +52,8 @@ HERE = os.path.dirname(os.path.abspath(__file__)); SYS_EN = open(E("SYSF", os.pa
 ABOUTF = E("ABOUTF", os.path.join(HERE, "prompts", "about.txt")); ABOUT = open(ABOUTF, encoding="utf-8").read().strip() if os.path.exists(ABOUTF) else ""
 TSYS = [{"role": "system", "content": ABOUT}] if ABOUT else []
 import contextvars; SPKV = contextvars.ContextVar("spk", default=None); SPEAK_PERSONA_BASE = E("SPEAK_PERSONA_BASE", "1") == "1"
+BARE_DEFAULT = E("BARE_DEFAULT", "0") == "1"   # 1 = a session without instructions gets no identity text (no "You are Sophon" line, no about.txt for the thinker): who the model is comes from the weights
+SYS_BARE = re.sub(r"^You are Sophon, a voice assistant that can hear, see and speak\.", "You can hear, see and speak.", SYS_EN)
 THINK_PERSONA = E("THINK_PERSONA", "1") == "1"   # 12-09: the thinker gets the same character as the speaker (was: about.txt only, which says "a voice assistant")
 ABOUT_REF = ("Reference facts about the model and the company. Use them only when the user asks about these things. They do not change who you are: "
              "if a character is described above, you stay that character in everything you think and say, and you say you are an AI only when the user seriously asks whether you are a real person.\n\n" + ABOUT) if ABOUT else ""
@@ -395,7 +397,7 @@ async def speak1(s, sysp, hist, a64, reasoning, said, max_new, clause):
     return txt, eos
 class Sess:
     def __init__(self, ws, app):
-        self.ws, self.s = ws, app["s"]; self.lang = "en"; self.sysp = None; self.hist = []; self.last_said = ""
+        self.ws, self.s = ws, app["s"]; self.lang = "en"; self.sysp = None; self.tsysp = None; self.hist = []; self.last_said = ""
         self.tp = TurnPolicy(TCFG); self.check_task = None; self.nresp = 0
         self.manual = False; self.mbuf = []; self.parts = []   # half duplex: audio since the last commit; committed / typed user parts not answered yet
         self.tools = []; self.pending = {}; self.notes = []; self.audio_end = 0.0; self.saying = 0; self.say_lock = asyncio.Lock(); self.say_gen = 0; self.silent = set(); self.says = {}; self.open_calls = {}; self.call_reuse = {}   # tools and says (from v2h); open_calls: TOOLS_ASYNC hand-offs waiting for their result
@@ -475,12 +477,14 @@ class Sess:
         await self.do(self.tp.answer_side(p, ps, gen))
     async def release(self, why): await self.do(self.tp.release_now(why))
     async def run_reply(self, r):
-        s = self.s; a64 = r["a64"]; hist = list(self.hist); sysp = self.sysp or (SYS_ZH if self.lang == "zh" and SYS_ZH else SYS_EN)
+        s = self.s; a64 = r["a64"]; hist = list(self.hist); sysp = self.sysp or (SYS_BARE if BARE_DEFAULT else (SYS_ZH if self.lang == "zh" and SYS_ZH else SYS_EN))
         if SPEAK_X: sysp = sysp + "\n\n" + SPEAK_X
         if self.notes: sysp = sysp + "\n\n" + "\n".join(self.notes[-3:])
         _TS[0] += 1; st = dict(text="", ntok=0, closed=False, done=False, cut=False, sid="t%d" % _TS[0], emit=((lambda e: self.send(**e)) if (getattr(self, "tev", False) or os.environ.get("THOUGHT_EVENTS") == "1" or self.tools) else None)); tk = None; said = r.get("resume_said", ""); info = dict(ev="reply", resumed=bool(r.get("resume_said"))); tts = None; rid = None; sent = 0.0
         st.update(base="", calls=[], tool_msgs=[], pending=self.pending, open_calls=self.open_calls, silent=self.silent, says=self.says, reuse=self.call_reuse, emit_std=True, tools=self.tools or None, sysp=sysp, lang=self.lang, released=r["ev"])
-        if THINK_PERSONA and self.sysp: st["tsys"] = [{"role": "system", "content": self.sysp + ("\n\n" + ABOUT_REF if ABOUT_REF else "")}]
+        tsrc = self.tsysp or self.sysp   # the thinker's own instructions (extra_body.think_instructions) if given, else the speaker's
+        if THINK_PERSONA and tsrc: st["tsys"] = [{"role": "system", "content": tsrc + ("\n\n" + ABOUT_REF if ABOUT_REF else "")}]
+        elif BARE_DEFAULT: st["tsys"] = []
         SPKV.set(LM if (SPEAK_PERSONA_BASE and self.sysp) else None)
         try:
             lvl = 1
@@ -822,6 +826,7 @@ async def realtime(req):
                     await se.send(type="conversation.item.created", item={"id": it.get("id") or "item_" + uuid.uuid4().hex[:12], "type": "function_call_output", "call_id": it.get("call_id"), "output": str(it.get("output", ""))})
                 if ty == "session.update":
                     x = e.get("session") or {}; eb = x.get("extra_body") or {}; se.lang = str(eb.get("language") or "en")[:2]; se.lang = se.lang if se.lang in ("en", "zh") else "en"
+                    if "think_instructions" in eb: se.tsysp = eb.get("think_instructions") or None
                     if x.get("instructions"): se.sysp = x["instructions"]
                     td = x["turn_detection"] if "turn_detection" in x else ((x.get("audio") or {}).get("input") or {}).get("turn_detection", "_")
                     if td != "_":   # null / {"type": "none"} = half duplex; {"type": "server_vad" | "semantic_vad"} = the model takes turns (default)
