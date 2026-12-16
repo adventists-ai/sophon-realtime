@@ -34,6 +34,11 @@ class ToolArgs(unittest.TestCase):
         c = self.fit({"name": "return_items", "arguments": {"item_ids": [4602305039, "4202497723"], "count": 2}}, TOOLS)
         self.assertEqual(c["arguments"], {"item_ids": ["4602305039", "4202497723"], "count": 2})
 
+    def test_boolean_strings(self):
+        T = [{"type": "function", "function": {"name": "toggle_data", "parameters": {"properties": {"enabled": {"type": "boolean"}}}}}]
+        self.assertIs(self.fit({"name": "toggle_data", "arguments": {"enabled": "True"}}, T)["arguments"]["enabled"], True)
+        self.assertIs(self.fit({"name": "toggle_data", "arguments": {"enabled": "false"}}, T)["arguments"]["enabled"], False)
+
     def test_unknown_tool_or_no_tools_unchanged(self):
         a = {"zip": 19122, "flag": True}
         self.assertEqual(self.fit({"name": "other", "arguments": dict(a)}, TOOLS)["arguments"], a)

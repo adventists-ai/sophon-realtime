@@ -17,7 +17,10 @@ repository, the weights on Hugging Face / ModelScope (git tags with the same nam
   session. Other clients are unchanged (`v2/tests/test_oai_events.py`).
 - **Tool arguments follow the tool's schema types.** The model writes `<parameter=zip>19122</parameter>`, which parsed as the number 19122; a
   parameter declared `"type": "string"` now gets `"19122"` (also inside string arrays). In τ-Voice retail every lookup by name and zip code
-  failed this way ("User not found" even with the right name). `v2/tests/test_tool_args.py`.
+  failed this way ("User not found" even with the right name). `"True"` / `"false"` for a boolean parameter become booleans. `v2/tests/test_tool_args.py`.
+- **Calls to tools the client did not declare stay inside the engine.** Policies often name tools the caller runs on their own phone
+  (τ-Voice telecom: `check_network_status`, `toggle_airplane_mode`); the model called them and the client answered "Tool not found", which
+  counts as an agent error. Now the thinker gets a local error telling it to walk the caller through the step instead.
 - `extra_body.think_instructions` in `session.update`: the thinker can get its own system prompt (unset = the same as `instructions`, as before).
 - `session.heartbeat` (a keep-alive some API gateways send) is accepted silently instead of answered with an `unknown_event` error.
 - `FILL_HIST=0` / `FILL_ONCE=1` (both off by default): fillers the engine starts ("Let me…", "让我…") stay out of the history, and a filler is not

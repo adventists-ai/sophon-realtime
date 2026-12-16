@@ -260,6 +260,7 @@ def fit_args(call, tools):
     def fit(v, sc):
         ty = (sc or {}).get("type")
         if ty == "string" and isinstance(v, (int, float)) and not isinstance(v, bool): return str(int(v)) if isinstance(v, float) and v.is_integer() else str(v)
+        if ty == "boolean" and isinstance(v, str) and v.strip().lower() in ("true", "false"): return v.strip().lower() == "true"
         if ty == "array" and isinstance(v, list): return [fit(x, (sc or {}).get("items")) for x in v]
         return v
     if isinstance(call.get("arguments"), dict) and props: call["arguments"] = {k: fit(v, props.get(k)) for k, v in call["arguments"].items()}
@@ -383,6 +384,13 @@ async def thinker_tools(s, hist, a64, st):
             tmsgs = [{"role": "assistant", "reasoning": reas, "content": cont}]; direct = False; handed = 0
             for cl in calls[:2]:
                 if st.get("released") is not None: await st["released"].wait()   # never act on a turn that has not been released
+                known = {(t.get("function") or {}).get("name") for t in st.get("tools") or []}
+                if known and cl["name"] not in known:   # never hand the client a call to a tool it did not declare (policies name tools the CALLER runs on their own device)
+                    out = "error: %s is not one of your tools. If it is something the caller does on their own phone or computer, tell them exactly what to do and ask what they see." % cl["name"]
+                    tmsgs.append({"role": "tool", "tool_call_id": "local_" + os.urandom(4).hex(), "content": out})
+                    st["base"] += f"{reas.strip()}\n[{cl['name']} -> {out}]\n"; reas = ""
+                    LOG.write(json.dumps(dict(ev="tool_call_undeclared", name=cl["name"], args=cl["arguments"]), ensure_ascii=False) + "\n"); LOG.flush()
+                    continue
                 # the same call from a reply that was cut (the user went on talking) is still waiting for its result: reuse it, do not call twice
                 key = cl["name"] + json.dumps(cl["arguments"], sort_keys=True, ensure_ascii=False); prev = st["reuse"].get(key); reused = False
                 if prev is not None and (prev[1].done() or prev[0] in st["pending"]) and time.monotonic() - prev[2] < CALL_REUSE_S:   # still waiting, or answered after the cut
