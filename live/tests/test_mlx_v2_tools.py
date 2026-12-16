@@ -48,10 +48,17 @@ class ToolBrain:
     def tool_messages(self, history, user):
         return [{"role": "user", "content": "audio"}], []
 
-    def decide_stream(self, msgs, audio, cancelled, speech=None, cautious=False):
+    def decide_stream(self, msgs, audio, cancelled, speech=None, cautious=False, on_call=None):
         self.cautious.append(cautious)
+        self.on_call_given = getattr(self, "on_call_given", []) + [on_call is not None]
         d = self.decisions.pop(0) if self.decisions else ""
         if isinstance(d, dict):
+            d = dict(d)
+            early, bad = d.pop("_early", None), d.pop("_bad", False)
+            if early is not None and on_call is not None:      # the first token was <tool_call>: v2_tools calls on_call
+                on_call(early)
+            if bad:                                             # the call then did not parse
+                return None, "", False
             return dict(d, id="call_" + str(len(self.cautious))), "", False
         return None, d, False
 
@@ -314,6 +321,54 @@ class Fill(ToolBase):
         self.turn(a)
         out = await self.events_until(a, "tool_call")
         self.assertEqual(out[0]["delta"], FILL["english"])
+
+    async def test_early_line_off_by_default(self):
+        MlxEngine.tool_config = ToolConfig(call_fill=True)
+        a = await self.started([dict(self.call("Wie spät ist es gerade in Tokio?"), _early="Wie spät")])
+        self.turn(a)
+        out = await self.events_until(a, "call_response_end")
+        self.assertEqual([e["t"] for e in out], ["text", "audio", "tool_call", "call_response_end"])   # the line after the call
+        self.assertEqual(MlxEngine.brain.on_call_given, [False])         # with early_fill off nothing is passed to the engine
+
+    async def test_early_line_before_the_call_and_only_once(self):
+        MlxEngine.tool_config = ToolConfig(call_fill=True, early_fill="2")
+        a = await self.started([dict(self.call("Wie spät ist es gerade in Tokio?"), _early="Wie spät")])
+        a.last_lang = "english"                                  # the question's first words decide, not the last reply
+        self.turn(a)
+        out = await self.events_until(a, "call_response_end")
+        self.assertEqual([e["t"] for e in out], ["text", "audio", "tool_call", "call_response_end"])   # one line, not two
+        self.assertEqual(out[0]["delta"], FILL["german"])
+        self.assertEqual(len({e["rid"] for e in out}), 1)
+
+    async def test_early_line_without_question_words_takes_the_conversation_language(self):
+        MlxEngine.tool_config = ToolConfig(call_fill=True, early_fill="first")
+        a = await self.started([dict(self.call("Wie spät ist es gerade in Tokio?"), _early="")])
+        a.last_lang = "german"
+        self.turn(a)
+        out = await self.events_until(a, "call_response_end")
+        self.assertEqual(out[0]["delta"], FILL["german"])
+        self.assertEqual(sum(e["t"] == "text" for e in out), 1)
+
+    async def test_early_line_then_a_call_that_does_not_parse_gets_the_fallback(self):
+        MlxEngine.tool_config = ToolConfig(call_fill=True, early_fill="2")
+        a = await self.started([dict(self.call("When does it open?"), _early="When does", _bad=True)])
+        self.turn(a)
+        out = await self.events_until(a, "done")
+        texts = [e["delta"] for e in out if e["t"] == "text"]
+        self.assertEqual(texts[0], FILL["english"])
+        self.assertEqual(texts[-1], reply_text("fallback", "en"))
+        self.assertFalse(any(e["t"] == "tool_call" for e in out))
+
+    async def test_early_line_not_cached_waits_for_the_call(self):
+        MlxEngine.tool_config = ToolConfig(call_fill=True, early_fill="2")
+        MlxEngine.fills = {}
+        a = await self.started([dict(self.call("What time is it?"), _early="What time")])
+        import tool_fill
+        with mock.patch.object(tool_fill, "synth_fill", lambda *a, **k: (None, "no clip")):
+            self.turn(a)
+            out = await self.events_until(a, "call_response_end")
+        # no early line: only the late path's line (here without audio) comes, after the call was complete
+        self.assertEqual([e["t"] for e in out], ["text", "tool_call", "call_response_end"])
 
     async def test_the_timeout_reply_is_in_the_turns_language(self):
         a = await self.started([self.call("Wie spät ist es gerade in Tokio?")])

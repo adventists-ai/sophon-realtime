@@ -64,6 +64,26 @@ REPLIES = {
 DEFAULT_CONFIG = ToolConfig()
 
 LANG_CODE = {"english": "en", "german": "de", "chinese": "zh"}     # codec tag -> session language code
+EARLY_FILL_MAX_TOKENS = 48     # an early line waits at most this many call tokens for the question's first words
+
+
+def early_question(body):
+    """(the question argument written so far, finished) from a call being decoded; ("", False) before its value starts.
+    The "question" parameter, else the first parameter."""
+    i = body.find("<parameter=question>")
+    if i < 0:
+        i = body.find("<parameter=")
+        if i < 0:
+            return "", False
+    j = body.find(">", i)
+    if j < 0:
+        return "", False
+    rest = body[j + 1:]
+    end = rest.find("</parameter")
+    if end < 0:
+        k = rest.rfind("<")
+        return (rest if k < 0 else rest[:k]).strip(), False
+    return rest[:end].strip(), True
 
 
 def reply_text(kind, lang):
@@ -334,7 +354,7 @@ class ToolBrainMixin:
         return tid
 
     # ------------------------------------------------------------------ decode
-    def _stream(self, cache, lg, cancelled, budget, call_p=None, info=None, speech=None):
+    def _stream(self, cache, lg, cancelled, budget, call_p=None, info=None, speech=None, on_call=None):
         """Greedy decode that classifies the reply early. Returns (text, complete, mode).
 
         mode "call": the reply starts with <tool_call>; complete at </tool_call>.
@@ -343,9 +363,12 @@ class ToolBrainMixin:
         mode "speech+call": speech had started when <tool_call> appeared; speech is aborted and the call is not taken.
         mode "uncertain": with call_p=(lo, hi) and info, the first token's p(<tool_call>) was in [lo, hi): nothing was
           decoded or spoken, the caller re-decides. p >= hi forces the call token; p < lo leaves the argmax.
+        on_call(question): in mode "call", called once while the call is decoded, as soon as the question argument's first
+          words are written (ToolConfig.early_fill), with what is written of it so far.
         """
         import mlx.core as mx
         ids, text, mode, complete = [], "", None, False
+        early = None if on_call is None else {"n": 0, "words": self._early_words()}   # on_call: early line
         for _ in range(budget):
             if cancelled():
                 if speech is not None:
@@ -379,6 +402,16 @@ class ToolBrainMixin:
                     mode = "call"
                 elif not "<tool_call>".startswith(st[:11]):
                     mode = "speech"
+            if mode == "call" and early is not None:
+                early["n"] += 1
+                q, done = early_question(body)
+                whole = len(q.split()) if done else max(0, len(q.split()) - 1)    # the last word may still grow
+                if (early["words"] == 0 or whole >= early["words"] or done or "</tool_call>" in body
+                        or early["n"] >= EARLY_FILL_MAX_TOKENS):
+                    early = None
+                    if info is not None:
+                        info["early_fill_at"] = time.monotonic()
+                    on_call(q)
             if mode == "call" and "</tool_call>" in body:
                 complete = True
                 break
@@ -396,7 +429,17 @@ class ToolBrainMixin:
                 speech.abort("cancelled" if cancelled() else (mode or "empty"))
         return text, complete, mode
 
-    def decide_stream(self, messages, audio, cancelled, speech=None, cautious=False):
+    def _early_words(self):
+        """ToolConfig.early_fill as a word count: 0 for "first", else N (2 when it isn't a number)."""
+        v = str(self._cfg().early_fill).strip().lower()
+        if v == "first":
+            return 0
+        try:
+            return max(1, int(v))
+        except ValueError:
+            return 2
+
+    def decide_stream(self, messages, audio, cancelled, speech=None, cautious=False, on_call=None):
         """Decide one turn. Returns (call, answer, spoke): a parsed call (answer ""), or None and the text that was
         or is to be spoken; spoke is True when `speech` already spoke some of it.
 
@@ -407,7 +450,10 @@ class ToolBrainMixin:
         * with call_force set, call_p <= p < call_force is re-decided with thinking (as talk when cautious), and
           nothing is spoken before that decision.
         A call is taken only when the reply is exactly one complete call (EOS or </tool_call> within the budget).
-        With ToolConfig.decider "thinker" a turn outside a pending call is decided by the finished thought (_decide_thinker)."""
+        on_call(question), with ToolConfig.early_fill not "off": called once while a call that starts at the first token is
+        decoded (_stream), before it is known whether the call parses.
+        With ToolConfig.decider "thinker" a turn outside a pending call is decided by the finished thought (_decide_thinker);
+        on_call is not used there."""
         cfg = self._cfg()
         if cfg.decider == "thinker" and not cautious:
             return self._decide_thinker(messages, audio, cancelled, speech=speech)
@@ -423,7 +469,10 @@ class ToolBrainMixin:
             return None, "", False
         lo = cfg.call_p
         hi = cfg.call_force if cfg.call_force is not None else (cfg.cautious_call_force if cautious else lo)
-        text, complete, mode = self._stream(cache, lg, cancelled, budget, call_p=(lo, hi), info=T, speech=speech)
+        if str(cfg.early_fill).strip().lower() == "off":
+            on_call = None
+        text, complete, mode = self._stream(cache, lg, cancelled, budget, call_p=(lo, hi), info=T, speech=speech,
+                                            on_call=on_call)
         if mode == "uncertain" and cautious:
             # a call of this session is still unanswered: an uncertain turn is talk, not a second call
             T["cautious"] = True

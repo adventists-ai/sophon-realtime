@@ -47,6 +47,11 @@ class ToolConfig:
     # its fixed lead-in; the response that carries it ends with the call (SOPHON_TOOL_FILL=1). It is in the turn's language
     # (tool_fill.call_lang), synthesized once per language when the engine loads and replayed from that cache. Off: nothing is
     # said before the answer to a call.
+    early_fill: str = "off"
+    # With call_fill: when the first decoded token is <tool_call>, the line starts while the call's arguments are still being
+    # written, instead of after the complete call (SOPHON_EARLY_FILL). "N": as soon as the first N words of the question argument
+    # show its language; "first": at once, in the conversation's language; "off" (default): after the complete call. Only a
+    # line cached at load is played early. A call that then does not parse is followed by the fixed fallback reply.
 
     # ---- result pass ----------------------------------------------------------------------------------------------------------------
     result_max_tokens: int = 240
@@ -113,6 +118,7 @@ ENV_FIELDS = (
     ("SOPHON_CALL_FORCE", "call_force", float),
     ("SOPHON_TOOL_DECIDER", "decider", str),
     ("SOPHON_TOOL_FILL", "call_fill", bool),
+    ("SOPHON_EARLY_FILL", "early_fill", str),
     ("SOPHON_FMT_SCHEMA", "format_with_schema", bool),
     ("SOPHON_TTS_FRAME_CAP", "tts_frame_cap", bool),
 )
