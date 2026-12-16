@@ -43,6 +43,7 @@ _sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..
 from core.turn import TurnConfig, TurnPolicy   # turn-taking state machine (v2/core/turn.py); parameters read from the same environment variables
 TCFG = TurnConfig.from_env()
 E = os.environ.get
+OAI_EVENTS = os.environ.get("OAI_EVENTS", "0") == "1"   # also send item ids + audio transcript events to sessions without session.type="realtime"
 LLM, LM, TTS, VOICE = E("LLM", "http://127.0.0.1:8001"), E("LLM_MODEL", "sophon-thinker"), E("TTS", "ws://127.0.0.1:8002/v1/audio/speech/stream"), E("VOICE", "chelsie")
 BUILTIN_V = set(E("BUILTIN_VOICES", "chelsie,chelsie_en,chelsie_zh").split(","))   # brand_* come out garbled on the v2 talker (12-08 test)
 TM = E("TURN_MODEL", "") or LM   # TURN_MODEL: a LoRA name used for the turn question only
@@ -450,6 +451,15 @@ class Sess:
     max_pf = property(lambda self: self.tp.max_pf)
     def clear_utt(self): self.tp.in_utt = False; self.tp.utt = []; self.tp.voiced = 0; self.tp.sil_ms = 0.0
     async def send(self, **e):
+        if getattr(self, "oai", False) and e.get("response_id"):   # OpenAI Realtime GA: audio and its transcript belong to one assistant item
+            ty = e.get("type"); e.setdefault("item_id", "item_" + str(e["response_id"]))
+            if ty == "response.output_text.delta":
+                tr = dict(type="response.output_audio_transcript.delta", response_id=e["response_id"], item_id=e["item_id"], output_index=0, content_index=0, delta=e.get("delta", ""))
+                try: await self.ws.send_str(json.dumps(tr))
+                except Exception: pass
+            elif ty == "response.output_audio.done":
+                try: await self.ws.send_str(json.dumps(dict(type="response.output_audio_transcript.done", response_id=e["response_id"], item_id=e["item_id"], output_index=0, content_index=0)))
+                except Exception: pass
         if e.get("type") == "response.output_audio.delta" and getattr(self, "out_codec", None):   # telephony: 24 kHz pcm16 -> 8 kHz G.711
             x = np.concatenate([self.out_rest, np.frombuffer(base64.b64decode(e["delta"]), "<i2")]); n = len(x) // 3 * 3
             self.out_rest = x[n:]; y = x[:n].astype(np.float32).reshape(-1, 3).mean(1)
@@ -892,6 +902,7 @@ async def realtime(req):
                     elif isinstance(_v, str) and _v.strip() in BUILTIN_V: se.bvoice = _v.strip()   # 12-08: a built-in talker voice picked per session (SillyTavern per-character voices)
                     _f = ((x.get("audio") or {}).get("input") or {}).get("format") or {}; _r = x.get("input_audio_sample_rate") or (_f.get("rate") if isinstance(_f, dict) else None)
                     if _r: se.in_rate = int(_r)
+                    if x.get("type") == "realtime" or OAI_EVENTS: se.oai = True   # OpenAI Realtime GA client: item ids + audio transcript events
                     _au = x.get("audio") or {}
                     _ic = g711_codec(((_au.get("input") or {}).get("format")) or x.get("input_audio_format"))
                     _oc = g711_codec(((_au.get("output") or {}).get("format")) or x.get("output_audio_format"))
