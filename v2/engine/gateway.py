@@ -1119,7 +1119,7 @@ async def chat(req):
             await resp.write(("data: " + json.dumps(chunk({}, "text", "stop" if status == "completed" else "error")) + "\n\n").encode()); await resp.write(b"data: [DONE]\n\n"); await resp.write_eof(); return resp
         if status != "completed": return web.json_response({"error": {"type": "server_error", "message": "reply " + status}}, status=500)
         msg = {"role": "assistant", "content": text.strip()}
-        if want_audio: msg["audio"] = {"id": "audio_" + cid[9:], "data": wav24(b"".join(pcm)), "format": "wav", "transcript": text.strip()}
+        if want_audio: msg["audio"] = {"id": "audio_" + cid[9:], "data": wav24(b"".join(pcm)), "format": "wav", "transcript": text.strip(), "expires_at": int(time.time()) + 3600}   # expires_at is required by the OpenAI schema (litellm / the openai SDK reject a message without it)
         return web.json_response({"id": cid, "object": "chat.completion", "created": created, "model": model, "choices": [{"index": 0, "message": msg, "finish_reason": "stop"}]})
     finally:
         if want_audio: se.stop_reply("closed")

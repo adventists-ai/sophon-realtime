@@ -21,6 +21,7 @@ repository, the weights on Hugging Face / ModelScope (git tags with the same nam
 - **Calls to tools the client did not declare stay inside the engine.** Policies often name tools the caller runs on their own phone
   (τ-Voice telecom: `check_network_status`, `toggle_airplane_mode`); the model called them and the client answered "Tool not found", which
   counts as an agent error. Now the thinker gets a local error telling it to walk the caller through the step instead.
+- Chat completions: `message.audio` now carries `expires_at`, which the OpenAI schema requires; litellm and the openai SDK rejected replies without it.
 - `extra_body.think_instructions` in `session.update`: the thinker can get its own system prompt (unset = the same as `instructions`, as before).
 - `session.heartbeat` (a keep-alive some API gateways send) is accepted silently instead of answered with an `unknown_event` error.
 - `FILL_HIST=0` / `FILL_ONCE=1` (both off by default): fillers the engine starts ("Let me…", "让我…") stay out of the history, and a filler is not
