@@ -98,6 +98,44 @@ TTS_STREAM = E("TTS_STREAM", "1") == "1"   # ask the speech server to send audio
 # speaker writes afterwards is appended to the SAME request through the mailbox the speech server reads every frame (plugin sophon_stream_tts;
 # gateway and speech server must see the same SOPHON_TTS_MAILBOX directory). One reply = one synthesis; only a deliberate wait closes it.
 MB = E("SOPHON_TTS_MAILBOX", "/dev/shm/sophon_tts"); CS_OPEN = int(E("CS_OPEN", "2")); LONG_HOLD, LONG_S = float(E("LONG_HOLD", "0")), float(E("LONG_S", "6")); WHOLE_G = E("WHOLE_G", "1") == "1"; os.makedirs(MB, exist_ok=True)
+
+# ---- telephony audio: G.711 mu-law / A-law at 8 kHz (OpenAI Realtime "audio/pcmu" / "audio/pcma", legacy "g711_ulaw" / "g711_alaw") ----
+_G711_DEC = {}
+def _g711_table(codec):
+    """256-entry decode table, the same values as the G.711 reference (audioop.ulaw2lin / alaw2lin)"""
+    if codec not in _G711_DEC:
+        b = np.arange(256, dtype=np.int32)
+        if codec == "ulaw":
+            u = ~b & 0xFF; ex, man = (u >> 4) & 7, u & 0x0F
+            v = (((man << 3) + 0x84) << ex) - 0x84; v = np.where(u & 0x80, -v, v)
+        else:
+            a = b ^ 0x55; seg, t = (a & 0x70) >> 4, (a & 0x0F) << 4
+            t = np.where(seg == 0, t + 8, (t + 0x108) << np.maximum(seg - 1, 0)); v = np.where(a & 0x80, t, -t)
+        _G711_DEC[codec] = (v / 32768.0).astype(np.float32)
+    return _G711_DEC[codec]
+def g711_dec(b, codec):
+    """G.711 bytes -> float32 in [-1, 1]"""
+    return _g711_table(codec)[np.frombuffer(b, np.uint8)]
+def g711_enc(x16, codec):
+    """int16 array -> G.711 bytes (same codes as audioop.lin2ulaw / lin2alaw)"""
+    x = x16.astype(np.int32)
+    if codec == "ulaw":
+        p = x >> 2; neg = p < 0; p = np.where(neg, -p, p); mask = np.where(neg, 0x7F, 0xFF)
+        p = np.minimum(p, 8159) + 0x21
+        seg = np.searchsorted(np.array([0x3F, 0x7F, 0xFF, 0x1FF, 0x3FF, 0x7FF, 0xFFF, 0x1FFF]), p)
+        out = np.where(seg >= 8, 0x7F, (np.minimum(seg, 7) << 4) | ((p >> (np.minimum(seg, 7) + 1)) & 0xF)) ^ mask
+    else:
+        p = x >> 3; neg = p < 0; mask = np.where(neg, 0x55, 0xD5); p = np.where(neg, -p - 1, p)
+        seg = np.searchsorted(np.array([0x1F, 0x3F, 0x7F, 0xFF, 0x1FF, 0x3FF, 0x7FF, 0xFFF]), p)
+        man = np.where(seg < 2, p >> 1, p >> np.maximum(seg, 1)) & 0xF
+        out = np.where(seg >= 8, 0x7F, (np.minimum(seg, 7) << 4) | man) ^ mask
+    return (out & 0xFF).astype(np.uint8).tobytes()
+def g711_codec(f):
+    """a session audio format (string or {"type": ...}) -> "ulaw" / "alaw" / None"""
+    if isinstance(f, dict): f = f.get("type")
+    f = str(f or "").lower()
+    return "ulaw" if f in ("audio/pcmu", "g711_ulaw", "pcmu") else "alaw" if f in ("audio/pcma", "g711_alaw", "pcma") else None
+
 def mb_put(key, text, done, safe=0):
     p = os.path.join(MB, key)
     with open(p + ".tmp", "w", encoding="utf-8") as f: f.write(json.dumps({"text": text, "done": done, "safe": safe}, ensure_ascii=False))
@@ -412,6 +450,10 @@ class Sess:
     max_pf = property(lambda self: self.tp.max_pf)
     def clear_utt(self): self.tp.in_utt = False; self.tp.utt = []; self.tp.voiced = 0; self.tp.sil_ms = 0.0
     async def send(self, **e):
+        if e.get("type") == "response.output_audio.delta" and getattr(self, "out_codec", None):   # telephony: 24 kHz pcm16 -> 8 kHz G.711
+            x = np.concatenate([self.out_rest, np.frombuffer(base64.b64decode(e["delta"]), "<i2")]); n = len(x) // 3 * 3
+            self.out_rest = x[n:]; y = x[:n].astype(np.float32).reshape(-1, 3).mean(1)
+            e["delta"] = base64.b64encode(g711_enc(np.clip(y, -32768, 32767).astype(np.int16), self.out_codec)).decode()
         try: await self.ws.send_str(json.dumps(e))
         except Exception: pass
     def _apply(self, a):
@@ -850,12 +892,18 @@ async def realtime(req):
                     elif isinstance(_v, str) and _v.strip() in BUILTIN_V: se.bvoice = _v.strip()   # 12-08: a built-in talker voice picked per session (SillyTavern per-character voices)
                     _f = ((x.get("audio") or {}).get("input") or {}).get("format") or {}; _r = x.get("input_audio_sample_rate") or (_f.get("rate") if isinstance(_f, dict) else None)
                     if _r: se.in_rate = int(_r)
+                    _au = x.get("audio") or {}
+                    _ic = g711_codec(((_au.get("input") or {}).get("format")) or x.get("input_audio_format"))
+                    _oc = g711_codec(((_au.get("output") or {}).get("format")) or x.get("output_audio_format"))
+                    if _ic: se.in_codec = _ic; se.in_rate = 8000          # telephony in: G.711 at 8 kHz
+                    if _oc: se.out_codec = _oc; se.out_rest = np.zeros(0, np.int16)   # telephony out: 24 kHz pcm16 -> G.711 at 8 kHz
                     tl = eb.get("tools") if eb.get("tools") is not None else x.get("tools")   # harness: client tools (OpenAI Realtime or Chat Completions shape)
                     if tl is not None: se.tools = [t if "function" in t else {"type": "function", "function": {k: v for k, v in t.items() if k != "type"}} for t in tl if isinstance(t, dict)]
                     await se.send(type="session.updated", session={"turn_detection": None if se.manual else {"type": "server_vad"}})
                 elif ty == "input_audio_buffer.append":
                     b = base64.b64decode(e["audio"]); fmt = e.get("format", "pcm16")
-                    x = np.frombuffer(b, "<f4").copy() if fmt == "pcm_f32le" else np.frombuffer(b, "<i2").astype(np.float32) / 32768
+                    if getattr(se, "in_codec", None) and "format" not in e: x = g711_dec(b, se.in_codec)   # telephony session
+                    else: x = np.frombuffer(b, "<f4").copy() if fmt == "pcm_f32le" else np.frombuffer(b, "<i2").astype(np.float32) / 32768
                     sr = int(e.get("sample_rate_hz") or getattr(se, "in_rate", 0) or 16000)
                     if sr != 16000 and len(x): x = np.interp(np.arange(0, len(x), sr / 16000.0), np.arange(len(x)), x).astype(np.float32)   # standby 12-08: clients sending 24 kHz
                     vf = e.get("video_frames") or ([e["image"]] if e.get("image") else [])

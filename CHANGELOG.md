@@ -6,6 +6,10 @@ repository, the weights on Hugging Face / ModelScope (git tags with the same nam
 
 ## Unreleased: v2 runtime
 
+- **Telephony audio, 8 kHz G.711.** `session.update` may ask for `audio/pcmu` or `audio/pcma` (legacy `g711_ulaw` / `g711_alaw`) for input,
+  output or both, as phone clients and the τ-Voice benchmark client do. Input is decoded at 8 kHz; replies go out as 8 kHz G.711 instead of
+  24 kHz pcm16. Before this the engine read G.711 bytes as pcm16, heard only noise and never answered. Codecs match the G.711 reference
+  tables bit for bit (`v2/tests/test_g711.py`). Clients that don't ask for G.711 are unchanged.
 - `extra_body.think_instructions` in `session.update`: the thinker can get its own system prompt (unset = the same as `instructions`, as before).
 - `session.heartbeat` (a keep-alive some API gateways send) is accepted silently instead of answered with an `unknown_event` error.
 - `FILL_HIST=0` / `FILL_ONCE=1` (both off by default): fillers the engine starts ("Let me…", "让我…") stay out of the history, and a filler is not
