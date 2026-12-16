@@ -29,6 +29,16 @@ class EarlyQuestionTests(unittest.TestCase):
 
 
 class ConfigTests(unittest.TestCase):
+    def test_values(self):
+        from tool_config import early_words
+        for v in ("off", "OFF", "0", "false", "False", "no", "none", "", " ", "-3", "-1", "two", "1.5", None):
+            self.assertIsNone(early_words(v), v)
+        self.assertEqual(early_words("first"), 0)
+        self.assertEqual(early_words(" First "), 0)
+        self.assertEqual(early_words("1"), 1)
+        self.assertEqual(early_words("2"), 2)
+        self.assertEqual(early_words(" 3 "), 3)
+
     def test_default_off_and_env(self):
         self.assertEqual(ToolConfig().early_fill, "off")
         self.assertEqual(ToolConfig.from_env({}).early_fill, "off")
@@ -66,6 +76,12 @@ class EarlyFillDecodeTests(unittest.TestCase):
         b, call, got = self.decide(ToolConfig(early_fill="first"))
         self.assertEqual(got, [""])
         self.assertIsNotNone(call)
+
+    def test_zero_false_no_none_negative_are_off(self):
+        for v in ("0", "false", "no", "none", "-2", ""):
+            b, call, got = self.decide(ToolConfig(early_fill=v))
+            self.assertEqual(got, [], v)
+            self.assertIsNotNone(call)
 
     def test_off_by_default(self):
         b, call, got = self.decide(ToolConfig())

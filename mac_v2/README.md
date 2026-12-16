@@ -137,7 +137,7 @@ string streamed word by word is not misread. `SOPHON_TOOL_FILL=1` says a short l
 gateway's fixed lead-in does; off by default, so nothing is said before the answer. The line comes once the call is
 complete, so with a long prompt or many arguments it can come seconds after the user stopped talking; `SOPHON_EARLY_FILL=2`
 starts it while the arguments are still being written, as soon as the question's first two words show its language (a number of
-words, `first` for at once in the conversation's language, `off` by default). A call that then does not parse is followed by
+words, `first` for at once in the conversation's language; anything else, `off` by default, `0`, `false` or `no` included, is off). A call that then does not parse is followed by
 the fixed fallback reply. `SOPHON_TOOL_DECIDER=thinker` lets the
 finished thought decide, as the GPU gateway does: the turn is decoded with thinking on, and after the thought the first token
 decides between a call and speech. On a Mac the thinker and the speaker share one GPU, so every turn, calls and ordinary replies

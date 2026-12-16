@@ -288,11 +288,12 @@ def _live_session_class():
                 TL["early_fill"] = time.monotonic()
                 log.info("mac engine v2: early line %s (question words %d)", tag, len((q or "").split()))
 
+            from tool_config import early_words
             try:
                 msgs, audio = self.b.tool_messages(self.history, (r["ukey"], r["user"]))
                 sp = speaker()
                 call, answer, _ = self.b.decide_stream(msgs, audio, cancelled, speech=sp, cautious=self.has_unanswered(),
-                                                       on_call=on_call if cfg.call_fill and str(cfg.early_fill).strip().lower() != "off" else None)
+                                                       on_call=on_call if cfg.call_fill and early_words(cfg.early_fill) is not None else None)
                 heard(sp)
                 TL["decided"] = time.monotonic()
                 if call:

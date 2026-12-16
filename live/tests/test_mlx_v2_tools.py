@@ -330,6 +330,15 @@ class Fill(ToolBase):
         self.assertEqual([e["t"] for e in out], ["text", "audio", "tool_call", "call_response_end"])   # the line after the call
         self.assertEqual(MlxEngine.brain.on_call_given, [False])         # with early_fill off nothing is passed to the engine
 
+    async def test_early_line_zero_is_off(self):
+        # every off value is checked in mac_v2/tests/test_early_fill.py (tool_config.early_words); the adapter reads it the same way
+        MlxEngine.tool_config = ToolConfig(call_fill=True, early_fill="0")
+        a = await self.started([dict(self.call("Wie spät ist es gerade in Tokio?"), _early="Wie spät")])
+        self.turn(a)
+        out = await self.events_until(a, "call_response_end")
+        self.assertEqual([e["t"] for e in out], ["text", "audio", "tool_call", "call_response_end"])
+        self.assertEqual(MlxEngine.brain.on_call_given, [False])
+
     async def test_early_line_before_the_call_and_only_once(self):
         MlxEngine.tool_config = ToolConfig(call_fill=True, early_fill="2")
         a = await self.started([dict(self.call("Wie spät ist es gerade in Tokio?"), _early="Wie spät")])

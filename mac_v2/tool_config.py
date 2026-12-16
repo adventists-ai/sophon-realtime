@@ -50,7 +50,8 @@ class ToolConfig:
     early_fill: str = "off"
     # With call_fill: when the first decoded token is <tool_call>, the line starts while the call's arguments are still being
     # written, instead of after the complete call (SOPHON_EARLY_FILL). "N": as soon as the first N words of the question argument
-    # show its language; "first": at once, in the conversation's language; "off" (default): after the complete call. Only a
+    # show its language (N a positive integer); "first": at once, in the conversation's language; anything else, "off" (default),
+    # "0", "false", "no", "none", empty or a negative number included: after the complete call (early_words). Only a
     # line cached at load is played early. A call that then does not parse is followed by the fixed fallback reply.
 
     # ---- result pass ----------------------------------------------------------------------------------------------------------------
@@ -123,3 +124,16 @@ ENV_FIELDS = (
     ("SOPHON_TTS_FRAME_CAP", "tts_frame_cap", bool),
 )
 GUIDE_FILE_ENV = "SOPHON_TOOL_GUIDE_FILE"     # file whose text becomes ToolConfig.guide
+
+
+def early_words(value):
+    """ToolConfig.early_fill as the number of question words the early line waits for: 0 for "first", N for a positive integer,
+    None (off) for anything else ("off", "0", "false", "no", "none", "", a negative number, a word)."""
+    v = str(value).strip().lower()
+    if v == "first":
+        return 0
+    try:
+        n = int(v)
+    except ValueError:
+        return None
+    return n if n > 0 else None

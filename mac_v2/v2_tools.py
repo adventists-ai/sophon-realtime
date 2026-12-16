@@ -29,7 +29,7 @@ import re
 import time
 import uuid
 
-from tool_config import ToolConfig
+from tool_config import ToolConfig, early_words
 from tts_text import completed_sentences, speak_text as synthesize
 
 BLOCK = re.compile(r"\s*<tool_call>\s*<function=([A-Za-z0-9_-]+)>\s*(.*?)</function>\s*</tool_call>\s*", re.S)
@@ -430,14 +430,8 @@ class ToolBrainMixin:
         return text, complete, mode
 
     def _early_words(self):
-        """ToolConfig.early_fill as a word count: 0 for "first", else N (2 when it isn't a number)."""
-        v = str(self._cfg().early_fill).strip().lower()
-        if v == "first":
-            return 0
-        try:
-            return max(1, int(v))
-        except ValueError:
-            return 2
+        """ToolConfig.early_fill as a word count (tool_config.early_words); None: off."""
+        return early_words(self._cfg().early_fill)
 
     def decide_stream(self, messages, audio, cancelled, speech=None, cautious=False, on_call=None):
         """Decide one turn. Returns (call, answer, spoke): a parsed call (answer ""), or None and the text that was
@@ -450,7 +444,7 @@ class ToolBrainMixin:
         * with call_force set, call_p <= p < call_force is re-decided with thinking (as talk when cautious), and
           nothing is spoken before that decision.
         A call is taken only when the reply is exactly one complete call (EOS or </tool_call> within the budget).
-        on_call(question), with ToolConfig.early_fill not "off": called once while a call that starts at the first token is
+        on_call(question), with ToolConfig.early_fill on (tool_config.early_words): called once while a call that starts at the first token is
         decoded (_stream), before it is known whether the call parses.
         With ToolConfig.decider "thinker" a turn outside a pending call is decided by the finished thought (_decide_thinker);
         on_call is not used there."""
@@ -469,7 +463,7 @@ class ToolBrainMixin:
             return None, "", False
         lo = cfg.call_p
         hi = cfg.call_force if cfg.call_force is not None else (cfg.cautious_call_force if cautious else lo)
-        if str(cfg.early_fill).strip().lower() == "off":
+        if early_words(cfg.early_fill) is None:
             on_call = None
         text, complete, mode = self._stream(cache, lg, cancelled, budget, call_p=(lo, hi), info=T, speech=speech,
                                             on_call=on_call)
