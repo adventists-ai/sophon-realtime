@@ -123,7 +123,8 @@ LANG_=zh bash mac_v2/start_live.sh      # Chinese
 It runs `python -m sophon_live.gateway --engine mlx` with `SOPHON_MAC_VERSION=2` in the environment `install.sh` made, and holds one
 conversation at a time.
 
-**Function calling.** When a session declares tools, every turn goes through the tool path (`v2_tools.py`): the first decoded token
+**Function calling** is off by default: `SOPHON_MAC_V2_TOOLS=1 bash mac_v2/start_live.sh` turns it on (without it, declared tools
+are ignored with a warning, as before). Then, when a session declares tools, every turn goes through the tool path (`v2_tools.py`): the first decoded token
 decides whether the reply is a call or speech, so nothing is said before a call. Any function with string, number, integer or boolean
 parameters (optional `enum`) can be declared; a call is sent only when the reply is exactly one complete call to a declared function
 with valid arguments. The call ends its response at once and the answer to the result comes as a new response. While a call is still
@@ -139,7 +140,7 @@ decides between a call and speech. On a Mac the thinker and the speaker share on
 alike, waits for the thought. Settings are read once at start (`tool_config.py`: `SOPHON_CALL_P`, `SOPHON_CALL_FORCE`,
 `SOPHON_TOOL_DECIDER`, `SOPHON_TOOL_FILL`, `SOPHON_FMT_SCHEMA`, `SOPHON_TTS_FRAME_CAP`, `SOPHON_TOOL_GUIDE_FILE`).
 
-Without tools it is conversation only: session instructions are not applied (the model keeps its system prompt), and each reply's
+Without tools, or with function calling off, it is conversation only: session instructions are not applied (the model keeps its system prompt), and each reply's
 text arrives once it has been generated. `SOPHON_LIVE_ASR` names the input
 transcript model (default `mlx-community/Qwen3-ASR-0.6B-8bit`; empty for none). Keys (`SOPHON_LIVE_REALTIME_KEYS_FILE`), host and
 port work as for v1: see `live/README.md` and `mac/README.md`.

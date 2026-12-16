@@ -5,7 +5,8 @@ v2 is here, and mlx_adapter.py is unchanged. The model is loaded once per proces
 slot (MlxEngine). Select it with SOPHON_MAC_VERSION=2. The engine comes from this repository's mac_v2/; SOPHON_MAC_V2_DIR
 names another folder with a v2 engine.py instead (it needs the same settle() and stop job as mac_v2/).
 
-Function calling: when the session declares tools, each turn goes through the tool path (mac_v2/v2_tools.py). The first
+Function calling (off by default; SOPHON_MAC_V2_TOOLS=1 turns it on when the engine loads): when the session declares tools,
+each turn goes through the tool path (mac_v2/v2_tools.py). The first
 decoded token decides whether the reply is a call or speech, so nothing is spoken before a call. A call goes to the client as
 a function call in the response of the reply that made it, and that response ends at once (call_response_end); the answer to
 its result is spoken as a new response. With SOPHON_TOOL_FILL=1 a short line ("Let me check.") in the turn's language is said when
@@ -43,6 +44,12 @@ def mac_v2_dir() -> str:
     return os.path.realpath(d)
 
 
+def tools_on() -> bool:
+    """SOPHON_MAC_V2_TOOLS=1 turns function calling on. Off (the default) the tool path is not imported and the engine is loaded as
+    before: declared tools are ignored with a warning and every turn takes the engine's own reply path."""
+    return os.environ.get("SOPHON_MAC_V2_TOOLS", "0") == "1"
+
+
 def _tool_modules(mac: str):
     """(ToolBrainMixin, ToolConfig) from the v2 folder `mac`, or None when that folder has no tool path (an older copy)."""
     if not all(os.path.isfile(os.path.join(mac, f)) for f in ("v2_tools.py", "tool_config.py")):
@@ -73,10 +80,13 @@ def load_v2(root: str, lang: str, voice: str) -> None:
     if not hasattr(engine, "settle"):
         raise RuntimeError(f"the v2 engine in {mac} lacks settle() and the worker's stop job (an older copy, such as the Hugging Face "
                            "package's engine.py): unset SOPHON_MAC_V2_DIR to use mac_v2/ from a current checkout (mac_v2/README.md)")
-    tools, fills = _tool_modules(mac), {}
+    tools, fills = (_tool_modules(mac) if tools_on() else None), {}
     if tools is None:
         brain_cls, config = engine.Brain, None
-        log.warning("mac engine v2: %s has no tool path (v2_tools.py); declared tools will be ignored", mac)
+        if tools_on():
+            log.warning("mac engine v2: %s has no tool path (v2_tools.py); declared tools will be ignored", mac)
+        else:
+            log.info("mac engine v2: function calling is off (SOPHON_MAC_V2_TOOLS=1 turns it on); declared tools will be ignored")
     else:
         mixin, config_cls = tools
 
@@ -357,7 +367,8 @@ class MlxV2Adapter(MlxAdapter):
         if history:
             log.warning("the Mac engine does not carry a text history over (%d messages ignored)", len(history))
         if tools and getattr(MlxEngine, "tool_config", None) is None:
-            log.warning("mac engine v2: function calling is not available with this engine; %d declared tools are ignored", len(tools))
+            log.warning("mac engine v2: function calling is not available (it is off without SOPHON_MAC_V2_TOOLS=1); %d declared tools "
+                        "are ignored", len(tools))
         elif tools and not with_tools:
             log.warning("mac engine v2: none of the %d declared tools can be called (%s); they are ignored", len(tools),
                         "; ".join(self._dropped(tools)))
