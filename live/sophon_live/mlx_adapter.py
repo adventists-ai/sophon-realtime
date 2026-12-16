@@ -66,7 +66,10 @@ class MlxAdapter:
         self._closed = False
         self._owns = False
 
-    async def start(self, *, instructions: str, voice: str, lang: str, tools: list, history: list) -> None:
+    async def start(self, *, instructions: str, voice: str, lang: str, tools: list, history: list, tts_lang: str = "",
+                    turn_mode: str = "") -> None:
+        """tts_lang and turn_mode come from the GPT-Live face, which gives every engine the same arguments. The Mac engine speaks the
+        language it was loaded with and takes turns itself: another tts_lang, or turn_mode "client", is logged and not applied."""
         if MlxEngine.brain is None:
             raise RuntimeError("the Mac engine is not loaded")
         if MlxEngine.busy:
@@ -85,6 +88,7 @@ class MlxAdapter:
             log.warning("the model was loaded for %r and the session asks for %r: keeping %r", MlxEngine.lang, lang, MlxEngine.lang)
         if history:
             log.warning("the Mac engine does not carry a text history over (%d messages ignored)", len(history))
+        self._note_live_args(lang, tts_lang, turn_mode)
         from engine import Session
         self.loop = asyncio.get_running_loop()
         self.cfg["extra_body"] = {"tools": tools, "language": lang, "history": history}
@@ -141,7 +145,16 @@ class MlxAdapter:
         return os.environ.get("SOPHON_TOOL_STYLE", "first") != "leadin"
 
     # ----------------------------------------------------------------------------------------------------------------------- gateway to engine
-    async def send_audio(self, f32: np.ndarray) -> None:
+    @staticmethod
+    def _note_live_args(lang: str, tts_lang: str, turn_mode: str) -> None:
+        """What the GPT-Live face asks of every engine and the Mac engine does not do: say so at the session's start, then go on."""
+        if tts_lang and tts_lang != lang:
+            log.warning("the Mac engine has no separate speech language; %r is not applied", tts_lang)
+        if turn_mode:
+            log.warning("the Mac engine takes turns itself; turn mode %r is not applied (commit and clear do nothing)", turn_mode)
+
+    async def send_audio(self, f32: np.ndarray, frame: str | None = None) -> None:
+        """frame is a camera picture the GPT-Live face may send with the audio; the Mac engine takes audio only, so it is not used."""
         if self.sess is None or self._closed:
             return
         self._buf = np.concatenate([self._buf, np.asarray(f32, np.float32)])
@@ -167,7 +180,17 @@ class MlxAdapter:
         """A client's response.cancel: stop the reply in progress as a barge-in would; what was heard stays in the history."""
         return bool(self.sess is not None and self.sess.interrupt())
 
-    async def tool_result(self, call_id: str | None, output: str, speak: bool = True) -> bool:
+    async def commit(self) -> None:
+        """A client's end of turn (the GPT-Live face's client turn mode): the Mac engine takes turns itself, so nothing to do."""
+        return None
+
+    async def clear_input(self) -> None:
+        """A client's request to drop the audio of this turn: not available on the Mac engine, which has already heard it."""
+        return None
+
+    async def tool_result(self, call_id: str | None, output: str, speak: bool = True, final: bool = True, say: str | None = None) -> bool:
+        """final and say are the GPT-Live face's (a progress update, a text to say as it is): every result goes to the engine as
+        before, as with the v1 engine adapter."""
         return bool(self.sess is not None and self.sess.tool_result(call_id, output, speak=speak))
 
     async def close(self) -> None:
