@@ -15,6 +15,9 @@ repository, the weights on Hugging Face / ModelScope (git tags with the same nam
   `response.output_text.delta`). OpenAI-style clients read what the agent said from the transcript events; without them the τ-Voice client
   played our audio but its simulated caller got no text, so it kept asking "are you still there?". `OAI_EVENTS=1` turns this on for every
   session. Other clients are unchanged (`v2/tests/test_oai_events.py`).
+- **Tool arguments follow the tool's schema types.** The model writes `<parameter=zip>19122</parameter>`, which parsed as the number 19122; a
+  parameter declared `"type": "string"` now gets `"19122"` (also inside string arrays). In τ-Voice retail every lookup by name and zip code
+  failed this way ("User not found" even with the right name). `v2/tests/test_tool_args.py`.
 - `extra_body.think_instructions` in `session.update`: the thinker can get its own system prompt (unset = the same as `instructions`, as before).
 - `session.heartbeat` (a keep-alive some API gateways send) is accepted silently instead of answered with an `unknown_event` error.
 - `FILL_HIST=0` / `FILL_ONCE=1` (both off by default): fillers the engine starts ("Let me…", "让我…") stay out of the history, and a filler is not

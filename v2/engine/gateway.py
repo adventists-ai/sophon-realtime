@@ -252,6 +252,18 @@ def img_url(b):
     return b if b.startswith("data:image/") else ("data:image/jpeg;base64," + b) if b else None
 HIST_IMG = E("HIST_IMG", "0") == "1"   # 12-09 hotfix: past turns do not re-send their camera frame (vLLM limit: 2 images per prompt)
 TC_RE = re.compile(r"<tool_call>(.*?)</tool_call>", re.S); FN_RE = re.compile(r"<function=([^>\s]+)>(.*?)</function>", re.S); PA_RE = re.compile(r"<parameter=([^>\s]+)>(.*?)</parameter>", re.S)
+def fit_args(call, tools):
+    """Tool-call arguments follow the declared JSON schema types: the model writes <parameter=zip>19122</parameter>, which parses as a number,
+    but a "string" parameter must get "19122" (a number never matches a stored zip code, and "01234" would lose its leading zero)."""
+    fn = next((t.get("function") or {} for t in tools or [] if (t.get("function") or {}).get("name") == call.get("name")), None)
+    props = ((fn or {}).get("parameters") or {}).get("properties") or {}
+    def fit(v, sc):
+        ty = (sc or {}).get("type")
+        if ty == "string" and isinstance(v, (int, float)) and not isinstance(v, bool): return str(int(v)) if isinstance(v, float) and v.is_integer() else str(v)
+        if ty == "array" and isinstance(v, list): return [fit(x, (sc or {}).get("items")) for x in v]
+        return v
+    if isinstance(call.get("arguments"), dict) and props: call["arguments"] = {k: fit(v, props.get(k)) for k, v in call["arguments"].items()}
+    return call
 def parse_calls(txt):
     out = []
     for blk in TC_RE.findall(txt):
@@ -364,7 +376,7 @@ async def thinker_tools(s, hist, a64, st):
                             elif r_: st["text"] = (st["base"] + reas).strip()
             if not reas and "</think>" in cont: reas, cont = cont.split("</think>", 1); reas = reas.replace("<think>", "")
             elif not reas and "<tool_call>" not in cont: reas, cont = cont.replace("<think>", ""), ""
-            calls = parse_calls(cont)
+            calls = [fit_args(c_, st.get("tools")) for c_ in parse_calls(cont)]
             if not calls:
                 st["text"] = (st["base"] + reas).strip() + (("\nConclusion: " + cont.strip()) if cont.strip() else ""); break
             if st.get("return_calls"): st["calls_out"] = calls; st["reas_out"] = reas; break   # chat completions: the calls go back to the caller
