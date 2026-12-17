@@ -37,6 +37,16 @@ class ToolMark(unittest.TestCase):
         for t in ("Sure, I will do it.", "好的，我来在百科里搜索 SGLang。", "The form (with your name) is done.", "( I think) yes", "2 < 3"):
             self.assertIsNone(self.mark(t, TOOLS), t)
 
+    def test_tools_named_with_ordinary_words(self):
+        tools = [{"type": "function", "name": n} for n in ("search", "type", "open", "open_app")]
+        self.assertIsNone(self.mark("Let me search that for you.", tools))
+        self.assertIsNone(self.mark("I'll type it in now.", tools))
+        self.assertIsNone(self.mark("Opening the page now.", tools))
+        self.assertIsNone(self.mark("I'm opening it.", tools))
+        self.assertEqual(self.mark("Sure, open_app(name='x')", tools), 6)
+        self.assertEqual(self.mark("OK, search (query='x')", tools), 4)
+        self.assertEqual(self.mark("Done. getWeather", [{"name": "getWeather"}]), 6)   # camelCase: never an ordinary word
+
     def test_no_tools(self):
         self.assertIsNone(self.mark("<tool_call>", []))
 

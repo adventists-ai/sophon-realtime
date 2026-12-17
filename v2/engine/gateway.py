@@ -306,11 +306,19 @@ def tool_mark(t, tools):
     """Where the speaker started writing a tool call in t, or None (tool sessions only). The speaker sees "[called name(args) -> result]"
     in the thought and sometimes copies it, as markup (<tool_call>, <function=...>, <parameter ...>), as plain text ("answer_confirmation(approve=True)",
     sometimes split over two clauses) or as the bracket itself. With character streaming the clause reaches the talker while it is written, so this is
-    checked as a guard inside clause() and the markup never reaches the talker (it was read aloud as several seconds of noise, with no text logged)."""
+    checked as a guard inside clause() and the markup never reaches the talker (it was read aloud as several seconds of noise, with no text logged).
+    A tool name counts only as a call ("name(") -- tools are often named with ordinary words ("search", "type") -- or, for the first half of a
+    split call, on its own when it cannot be an ordinary word (it has "_" or "." or a lower-to-upper case change, like "answer_confirmation")."""
     if not tools: return None
-    names = [n for n in ((x.get("name") or (x.get("function") or {}).get("name")) for x in tools or () if isinstance(x, dict)) if n]
-    hits = [m.start() for m in (TOOL_MARKUP.search(t), TOOL_ARGS.search(t), TOOL_CALLED.search(t)) if m] + [t.find(n) for n in names if n in t]
+    hits = [m.start() for m in (TOOL_MARKUP.search(t), TOOL_ARGS.search(t), TOOL_CALLED.search(t)) if m]
+    for x in tools:
+        n = (x.get("name") or (x.get("function") or {}).get("name")) if isinstance(x, dict) else None
+        if not n: continue
+        m = re.search(r"(?<![\w.])" + re.escape(n) + r"\s*\(", t)
+        if m is None and TOOL_NAMEISH.search(n): m = re.search(r"(?<![\w.])" + re.escape(n) + r"(?![\w.])", t)
+        if m: hits.append(m.start())
     return min(hits) if hits else None
+TOOL_NAMEISH = re.compile(r"[_.]|[a-z][A-Z]")   # a tool name that cannot be an ordinary word
 TOOL_MARKUP = re.compile(r"<\s*/?\s*(tool_call|function\b|function=|parameter)")
 TOOL_ARGS = re.compile(r"^\s*\(\s*\w+\s*=")   # the second half of a call split over two clauses: "(approve=True)"
 TOOL_CALLED = re.compile(r"\[\s*called\b")
