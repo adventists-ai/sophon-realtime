@@ -29,7 +29,8 @@ import re
 import time
 import uuid
 
-from tool_config import ToolConfig, early_words
+import lookup_promise
+from tool_config import ToolConfig, early_words, promise_mode
 from tts_text import completed_sentences, speak_text as synthesize
 
 BLOCK = re.compile(r"\s*<tool_call>\s*<function=([A-Za-z0-9_-]+)>\s*(.*?)</function>\s*</tool_call>\s*", re.S)
@@ -354,13 +355,34 @@ class ToolBrainMixin:
         return tid
 
     # ------------------------------------------------------------------ decode
-    def _stream(self, cache, lg, cancelled, budget, call_p=None, info=None, speech=None, on_call=None):
+    def _decode_call_tail(self, cache, lg, cancelled, budget, text0):
+        """Greedy decode of the rest of a call whose start `text0` ("<tool_call>...") is already in the cache; `lg` are the
+        logits after it. Returns (call text from text0 on, complete at </tool_call>)."""
+        import mlx.core as mx
+        ids, text = [], text0
+        for _ in range(max(int(budget), 1)):
+            if cancelled():
+                return text, False
+            t = int(mx.argmax(lg))
+            if t in self.EOS:
+                break
+            ids.append(t)
+            text = text0 + self.tok.decode(ids)
+            if "</tool_call>" in text:
+                return text[:text.index("</tool_call>") + len("</tool_call>")], True
+            lg = self.fwd(cache, [t])
+        return text, False
+
+    def _stream(self, cache, lg, cancelled, budget, call_p=None, info=None, speech=None, lead_call=False, on_call=None):
         """Greedy decode that classifies the reply early. Returns (text, complete, mode).
 
         mode "call": the reply starts with <tool_call>; complete at </tool_call>.
         mode "speech": anything else. With `speech` (tool_speech.SpeechStream) it is fed after every decoded token,
           ended after the last one, and aborted when the turn is cancelled.
         mode "speech+call": speech had started when <tool_call> appeared; speech is aborted and the call is not taken.
+        mode "lead+call": with lead_call, speech had started when <tool_call> appeared and the words before it are a
+          lead-in (lookup_promise.lead_in): the lead-in is spoken to its end and the call is decoded after it; complete
+          at </tool_call>. The caller parses the call from the text after the lead-in.
         mode "uncertain": with call_p=(lo, hi) and info, the first token's p(<tool_call>) was in [lo, hi): nothing was
           decoded or spoken, the caller re-decides. p >= hi forces the call token; p < lo leaves the argmax.
         on_call(question): in mode "call", called once while the call is decoded, as soon as the question argument's first
@@ -417,6 +439,16 @@ class ToolBrainMixin:
                 break
             if mode == "speech" and speech is not None:
                 if "<tool_call" in body:
+                    lead = body[:body.index("<tool_call")]
+                    if lead_call and lookup_promise.lead_in(spoken(lead)):
+                        # a promise, then the call: finish saying the promise and take the call that follows it
+                        mode = "lead+call"
+                        speech.end(lead.rstrip(), True)
+                        if info is not None:
+                            info["lead_in"] = "continued"
+                        tail, complete = self._decode_call_tail(cache, self.fwd(cache, [t]), cancelled,
+                                                                max(budget - len(ids), 64), body[body.index("<tool_call"):])
+                        return text + tail[len(body) - body.index("<tool_call"):], complete, mode
                     mode = "speech+call"           # already speaking: stop talking; the call is not dispatched
                     speech.abort("call")
                     break
@@ -433,6 +465,14 @@ class ToolBrainMixin:
         """ToolConfig.early_fill as a word count (tool_config.early_words); None: off."""
         return early_words(self._cfg().early_fill)
 
+    def _lead_in_result(self, mode, body, complete, cautious, info):
+        """The call written after a spoken lead-in (mode "lead+call", ToolConfig.promise_call "1"), or None."""
+        if mode != "lead+call" or cautious or promise_mode(self._cfg().promise_call) is None or not getattr(self, "tool_specs", None):
+            return None
+        call = parse_call(body[body.index("<tool_call"):].strip(), self.tool_specs) if complete else None
+        info["lead_in_call"] = call is not None
+        return call
+
     def decide_stream(self, messages, audio, cancelled, speech=None, cautious=False, on_call=None):
         """Decide one turn. Returns (call, answer, spoke): a parsed call (answer ""), or None and the text that was
         or is to be spoken; spoke is True when `speech` already spoke some of it.
@@ -446,6 +486,8 @@ class ToolBrainMixin:
         A call is taken only when the reply is exactly one complete call (EOS or </tool_call> within the budget).
         on_call(question), with ToolConfig.early_fill on (tool_config.early_words): called once while a call that starts at the first token is
         decoded (_stream), before it is known whether the call parses.
+        With ToolConfig.promise_call "1" (off by default) and no pending call, a call the model writes after a spoken lead-in
+        is taken (_lead_in_result); nothing is forced. The lead-in was spoken, so spoke is True with such a call.
         With ToolConfig.decider "thinker" a turn outside a pending call is decided by the finished thought (_decide_thinker);
         on_call is not used there."""
         cfg = self._cfg()
@@ -465,8 +507,9 @@ class ToolBrainMixin:
         hi = cfg.call_force if cfg.call_force is not None else (cfg.cautious_call_force if cautious else lo)
         if early_words(cfg.early_fill) is None:
             on_call = None
+        pm = None if cautious else promise_mode(cfg.promise_call)
         text, complete, mode = self._stream(cache, lg, cancelled, budget, call_p=(lo, hi), info=T, speech=speech,
-                                            on_call=on_call)
+                                            lead_call=pm is not None, on_call=on_call)
         if mode == "uncertain" and cautious:
             # a call of this session is still unanswered: an uncertain turn is talk, not a second call
             T["cautious"] = True
@@ -497,6 +540,13 @@ class ToolBrainMixin:
             T["speech"] = speech.stats()
         self.timing_log = getattr(self, "timing_log", []) + [T]
         body = _after_think(text)
+        if speech is not None and mode == "lead+call":
+            call = self._lead_in_result(mode, body, complete, cautious, T)
+            if call is not None:
+                return call, "", True
+        if mode == "lead+call":
+            body = body[:body.index("<tool_call")]       # the call did not parse: what was said stays the answer
+            complete = True
         if mode == "speech+call":
             body = body[:body.index("<tool_call")]
             complete = True
@@ -559,6 +609,16 @@ class ToolBrainMixin:
                 break
             if mode == "speech" and speech is not None:
                 if "<tool_call" in body:
+                    lead = body[:body.index("<tool_call")]
+                    if promise_mode(cfg.promise_call) is not None and lookup_promise.lead_in(spoken(lead)):
+                        mode = "lead+call"                # a promise, then the call: say the promise, take the call
+                        speech.end(lead.rstrip(), True)
+                        T["lead_in"] = "continued"
+                        tail, complete = self._decode_call_tail(cache, self.fwd(cache, [t]), cancelled,
+                                                                max(cfg.thinker_max_tokens - len(ids), 64),
+                                                                body[body.index("<tool_call"):])
+                        text = text + tail[len(body) - body.index("<tool_call"):]
+                        break
                     mode = "speech+call"                # already speaking: stop talking; the call is not sent
                     speech.abort("call")
                     break
@@ -576,13 +636,20 @@ class ToolBrainMixin:
         if speech is not None:
             if mode == "speech" and not cancelled():
                 speech.end(body, complete)
-            elif mode != "speech+call":
+            elif mode not in ("speech+call", "lead+call"):
                 speech.abort("cancelled" if cancelled() else (mode or "empty"))
             T["first_chunk"] = speech.log.get("t_first_push")
             T["speech"] = speech.stats()
         self.timing_log = getattr(self, "timing_log", []) + [T]
         if call is not None:
             return call, "", False
+        if speech is not None and mode == "lead+call" and not cancelled():
+            lead_call = self._lead_in_result(mode, body, complete, False, T)
+            if lead_call is not None:
+                return lead_call, "", True
+        if mode == "lead+call":
+            body = body[:body.index("<tool_call")]
+            complete = True
         if mode == "speech+call":
             body = body[:body.index("<tool_call")]
             complete = True
