@@ -302,6 +302,26 @@ TGUIDE = {"zh": ("\n\n【本次运行方式】开场的那句过渡语（“好�
           "en": ("\n\n[How this runs] The short spoken lead-in (\"Sure\", \"Let me check\") is said for you by the voice module; do not write it or weigh whether to say it first. "
                  "Only decide: if the request needs the backend or a device (live information, device control, a function), call the tool right away with the user's own words; "
                  "answer chit-chat and general knowledge yourself. Do not deliberate over the rules.")}   # v2h-0.1.1: the persona's "say a lead-in first" vs "do not say the prompts yourself" made the thinker deliberate 3–6 s before device calls (48-request probe: median 2.0 -> 1.2 s, max 6.1 -> 2.15 s)
+def tool_mark(t, tools):
+    """Where the speaker started writing a tool call in t, or None (tool sessions only). The speaker sees "[called name(args) -> result]"
+    in the thought and sometimes copies it, as markup (<tool_call>, <function=...>, <parameter ...>), as plain text ("answer_confirmation(approve=True)",
+    sometimes split over two clauses) or as the bracket itself. With character streaming the clause reaches the talker while it is written, so this is
+    checked as a guard inside clause() and the markup never reaches the talker (it was read aloud as several seconds of noise, with no text logged).
+    A tool name counts only as a call ("name(") -- tools are often named with ordinary words ("search", "type") -- or, for the first half of a
+    split call, on its own when it cannot be an ordinary word (it has "_" or "." or a lower-to-upper case change, like "answer_confirmation")."""
+    if not tools: return None
+    hits = [m.start() for m in (TOOL_MARKUP.search(t), TOOL_ARGS.search(t), TOOL_CALLED.search(t)) if m]
+    for x in tools:
+        n = (x.get("name") or (x.get("function") or {}).get("name")) if isinstance(x, dict) else None
+        if not n: continue
+        m = re.search(r"(?<![\w.])" + re.escape(n) + r"\s*\(", t)
+        if m is None and TOOL_NAMEISH.search(n): m = re.search(r"(?<![\w.])" + re.escape(n) + r"(?![\w.])", t)
+        if m: hits.append(m.start())
+    return min(hits) if hits else None
+TOOL_NAMEISH = re.compile(r"[_.]|[a-z][A-Z]")   # a tool name that cannot be an ordinary word
+TOOL_MARKUP = re.compile(r"<\s*/?\s*(tool_call|function\b|function=|parameter)")
+TOOL_ARGS = re.compile(r"^\s*\(\s*\w+\s*=")   # the second half of a call split over two clauses: "(approve=True)"
+TOOL_CALLED = re.compile(r"\[\s*called\b")
 TOOLNEG = re.compile(r"(已经?|都)(帮你|帮您|为您|给你|给您|为你)?(关|开|打开|关闭|关掉|调|设置|设好|切换|播放|发送|发出|完成|办好|搞定|订好|预约)|(关|开|调|设置|办|弄|搞)好了|搞定了|\b(done|turned (on|off)|switched (on|off)|all set)\b|没有实时|无法(获取|查|联网|访问)|查不到|没法查|不能查|没有联网|不知道(现在|今天|明天)|(don.t|do not|cannot|can.t) (have|access|check|get|look)|no (real.time|live) (data|information|access)|real-time (data|information|access)", re.I)
 def hist_msgs(hist, tools=True):
     """tools=False (the speaker): the tool calls / results of earlier turns are left out, or the speaker copies the raw call markup into speech"""
@@ -665,6 +685,9 @@ class Sess:
                         if box.get("lstrip"): txt = LSTRIP.sub("", txt)   # the first words of a new response (after a tool call) never start with the previous sentence's punctuation
                         lead = len(txt) - len(txt.lstrip()); m = cutm(txt, lead, MINW if said_.strip() else FMINW)
                         cur = txt[: m.end()] if m else txt; g = guard_hit(cur, bool(self.tools)) if glive() else None
+                        if self.tools:   # tool markup is never spoken, whether or not the guards are live
+                            tm = tool_mark(cur, self.tools)
+                            if tm is not None and (g is None or tm < g): g = tm; info["tool_mark_cut"] = 1
                         if not on:
                             if g is not None: blocked = True
                             elif not blocked and (m is not None or not glive() or not WHOLE_G) and cs_first(CLEAN(cur), bool(m)) is not None:   # WHOLE_G: while the guards are live (thought not complete) a clause is checked whole before any of it is spoken, as before; character streaming starts once the thought is in
@@ -766,6 +789,8 @@ class Sess:
                         while not (st["done"] or st["closed"]) and not (self.tools and st["calls"]) and time.monotonic() - t_h < (TWAIT if self.tools else HOLD_MAX): await asyncio.sleep(0.05)
                         if self.tools and st["calls"]: held = False   # a call is on its way: the TWAIT path takes over (the guards stay on)
                         info["held_s"] = round(time.monotonic() - t_h, 2); continue
+                if self.tools and tool_mark(txt, self.tools) is not None:   # a whole clause that is a tool call (it was not streamed): drop it, the reply goes on
+                    info["tool_mark_drop"] = info.get("tool_mark_drop", 0) + 1; continue
                 await start()
                 if txt.strip(): box.pop("lstrip", None)
                 if is_fill:
