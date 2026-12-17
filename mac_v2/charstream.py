@@ -11,15 +11,40 @@ Rules taken from the Linux gateway (where breaking them cost 30-40 points of spo
     Here the talker simply PAUSES (no step is taken) when it has consumed all the text and enough audio is already queued;
   * the talker may not emit its end token while the segment is open (the end token is masked out);
   * keep each synthesis short: the caller closes the segment at a clause end after SEG_MAX characters, and before any long wait.
+
+Edges of each synthesis (the same as the GPU engine and plugin, #36 / #57):
+  * the first FADE_MS of audio fades in (raised cosine), so a talker that starts on a transient does not click;
+  * once the segment is closed, it ends after END_QUIET_S of quiet audio (below QUIET_DBFS) after the end of the text, and in any
+    case after CAP_PER_TOK steps per text token plus CAP_EXTRA (12.5 steps = 1 s), so a talker that does not emit its end token
+    cannot run on in silence for many seconds.
 """
 import time
 import mlx.core as mx
 import numpy as np
 
+FADE_MS = 20.0          # fade-in at the start of every synthesis, ms (0 = off)
+END_QUIET_S = 1.0       # closed segment: stop after this much quiet audio once the whole text has been read (0 = off)
+QUIET_DBFS = -50.0      # a decoded chunk is quiet when its RMS is below this
+CAP_PER_TOK = 12        # closed segment: at most this many talker steps per text token ...
+CAP_EXTRA = 60          # ... plus this many (the GPU plugin's runaway cap)
+
+
+def fade_in(w, sr, ms=FADE_MS):
+    """raised-cosine fade over the first `ms` of a float waveform (returns a new array)"""
+    n = min(len(w), int(sr * ms / 1000))
+    if n <= 0: return w
+    w = np.array(w, dtype=np.float32, copy=True); w[:n] *= 0.5 - 0.5 * np.cos(np.linspace(0, np.pi, n, dtype=np.float32)); return w
+
+
+def is_quiet(w, dbfs=QUIET_DBFS):
+    return len(w) == 0 or float(np.sqrt(np.mean(np.square(w, dtype=np.float64)))) < 10 ** (dbfs / 20)
+
 
 class StreamTTS:
-    def __init__(self, model, voice="chelsie", lang="english", temperature=0.7, chunk_s=0.08, top_k=50, top_p=1.0, rep=1.05, steps_per_tok=0.0):
+    def __init__(self, model, voice="chelsie", lang="english", temperature=0.7, chunk_s=0.08, top_k=50, top_p=1.0, rep=1.05, steps_per_tok=0.0,
+                 fade_ms=FADE_MS, end_quiet_s=END_QUIET_S, cap_per_tok=CAP_PER_TOK, cap_extra=CAP_EXTRA):
         self.k = steps_per_tok
+        self.fade_ms = fade_ms; self.end_quiet_s = end_quiet_s; self.cap_per_tok = cap_per_tok; self.cap_extra = cap_extra
         self.m = model; self.voice = voice; self.lang = lang; self.temp = temperature; self.top_k = top_k; self.top_p = top_p; self.rep = rep
         self.chunk = max(1, int(round(chunk_s * 12.5))); self.sr = model.sample_rate; self.open_ = False
         tc = model.config.talker_config; self.tc = tc; self.eos_id = tc.codec_eos_token_id
@@ -40,6 +65,7 @@ class StreamTTS:
         """start a new utterance (segment)"""
         self.text = ""; self.fed = 0; self.ids = []; self.trail = []; self.closed = False; self.eos_fed = False; self.done = False
         self.cache = None; self.codes = []; self.tok_hist = []; self.dec = 0; self.next_in = None; self.next_codec = None; self.started = False; self.waiting = False; self.steps = 0; self.open_ = True
+        self.faded = False; self.quiet = 0.0; self.ended = False
         self.m.speech_tokenizer.decoder.reset_streaming_state()
 
     def push(self, text):
@@ -116,6 +142,21 @@ class StreamTTS:
         w = self.m.speech_tokenizer.decoder.streaming_step(c).squeeze(1)[0]; mx.eval(w); self.dec = len(self.codes)
         return np.array(w, dtype=np.float32)
 
+    def _emit(self, a):
+        """fade in the first audio of the synthesis; once the text is fully read, count trailing quiet audio"""
+        if a is None or len(a) == 0: return None
+        if not self.faded:
+            self.faded = True
+            if self.fade_ms > 0: a = fade_in(a, self.sr, self.fade_ms)
+        if self.eos_fed and self.end_quiet_s > 0:
+            self.quiet = self.quiet + len(a) / self.sr if is_quiet(a) else 0.0
+            if self.quiet >= self.end_quiet_s: self.ended = True
+        return a
+
+    def _over(self):
+        """closed segment that should end now: quiet after the text, or past the runaway cap"""
+        return self.closed and (self.ended or (self.cap_per_tok > 0 and self.steps >= self.cap_per_tok * max(1, len(self.ids)) + self.cap_extra))
+
     def run(self, ahead=lambda: 0.0, target=1.2, max_steps=4000):
         """generate audio. While the text is open: step while there is unconsumed text, or while less than `target` seconds of audio
         are queued ahead of playback (ahead() is supplied by the caller); otherwise pause. After close(): run to the end token."""
@@ -125,6 +166,7 @@ class StreamTTS:
             self._prefill(); self.started = True
         for _ in range(max_steps):
             if self.done: break
+            if self._over(): self.done = True; break
             if self.trail or self.closed: self.waiting = False
             if self.waiting: break                                   # all text so far is spoken: wait for more
             if not self.closed and not self.trail:
@@ -132,10 +174,10 @@ class StreamTTS:
                 # text token); beyond that it starts inventing words, so it pauses and waits for the next clause
                 if ahead() >= target or self.steps >= self.k * len(self.ids): break
             self._step()
-            a = self._decode()
+            a = self._emit(self._decode())
             if a is not None: yield a
         if self.done:
-            a = self._decode(final=True)
+            a = self._emit(self._decode(final=True))
             if a is not None: yield a
             self.open_ = False
 
@@ -146,6 +188,6 @@ class StreamTTS:
         if not self.started and not self.trail: self.open_ = False; return
         yield from self.run(ahead, target=1e9, max_steps=3000)
         if not self.done:          # safety: never hang on a segment
-            a = self._decode(final=True)
+            a = self._emit(self._decode(final=True))
             if a is not None: yield a
             self.open_ = False

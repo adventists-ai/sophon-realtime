@@ -6,6 +6,11 @@ repository, the weights on Hugging Face / ModelScope (git tags with the same nam
 
 ## Unreleased: v2 runtime
 
+- **Mac (`mac_v2/charstream.py`): the same edges as the GPU path.** The first 20 ms of each synthesis fade in (`fade_ms`), so the
+  v2.0.3 start clicks reported in #36 go away on the Mac too. A closed segment now ends after 1 s of quiet audio (below −50 dBFS) once the
+  whole text has been read (`end_quiet_s`), and in any case after 12 talker steps per text token plus 60 (`cap_per_tok`, `cap_extra`, the GPU
+  plugin's runaway cap). Before this, `finish()` could run for up to 3000 steps when the talker did not emit its end token, which is how a
+  2 s sentence became a 14 s clip in #36. Each setting at 0 turns it off. `mac_v2/tests/test_charstream_edges.py` (runs without MLX).
 - **Fade-in at the start of every synthesis** (`FADE_MS`, default 20 ms; `0` turns it off). The v2.0.3 talker often starts a clip with a
   click (GPU retest of the 40 sentences from #36, 3 runs: clicks 0 → 10 of 120 with the default voice, 17 → 23 with a cloned voice). A 20 ms
   raised-cosine fade on the first chunk of each synthesis removes them; no clip starts speaking within the first 30 ms, so no speech is lost.
