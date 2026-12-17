@@ -9,9 +9,9 @@ SRC = os.path.join(os.path.dirname(__file__), "..", "engine", "gateway.py")
 
 def _fade():
     s = open(SRC, encoding="utf-8").read()
-    i = s.index("FADE_MS = ")
+    i = s.index("def fade_in(")
     j = s.index("\ndef mb_put", i)
-    ns = {"np": np, "E": lambda k, d=None: d}
+    ns = {"np": np, "FADE_MS": 20.0}
     exec(s[i:j], ns)
     return ns["fade_in"]
 

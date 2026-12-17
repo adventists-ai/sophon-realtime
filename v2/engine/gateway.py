@@ -44,6 +44,7 @@ from core.turn import TurnConfig, TurnPolicy   # turn-taking state machine (v2/c
 TCFG = TurnConfig.from_env()
 E = os.environ.get
 OAI_EVENTS = os.environ.get("OAI_EVENTS", "0") == "1"   # also send item ids + audio transcript events to sessions without session.type="realtime"
+FADE_MS = float(E("FADE_MS", "20"))   # fade-in at the start of every synthesis: v2.0.3 often starts with a click (GPU retest of #36: clicks 0 -> 10 / 120)
 LLM, LM, TTS, VOICE = E("LLM", "http://127.0.0.1:8001"), E("LLM_MODEL", "sophon-thinker"), E("TTS", "ws://127.0.0.1:8002/v1/audio/speech/stream"), E("VOICE", "chelsie")
 BUILTIN_V = set(E("BUILTIN_VOICES", "chelsie,chelsie_en,chelsie_zh").split(","))   # brand_* come out garbled on the v2 talker (12-08 test)
 TM = E("TURN_MODEL", "") or LM   # TURN_MODEL: a LoRA name used for the turn question only
@@ -137,7 +138,6 @@ def g711_codec(f):
     f = str(f or "").lower()
     return "ulaw" if f in ("audio/pcmu", "g711_ulaw", "pcmu") else "alaw" if f in ("audio/pcma", "g711_alaw", "pcma") else None
 
-FADE_MS = float(E("FADE_MS", "20"))   # fade-in at the start of every synthesis: v2.0.3 often starts with a click (GPU retest of #36: clicks 0 -> 10 / 120)
 def fade_in(b, ms=None):
     """raised-cosine fade over the first FADE_MS of a pcm16 24 kHz chunk (no clip starts speaking that early, so no speech is lost)"""
     n = int(24000 * (FADE_MS if ms is None else ms) / 1000)
