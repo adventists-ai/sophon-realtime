@@ -10,6 +10,18 @@ repository, the weights on Hugging Face / ModelScope (git tags with the same nam
   output or both, as phone clients and the τ-Voice benchmark client do. Input is decoded at 8 kHz; replies go out as 8 kHz G.711 instead of
   24 kHz pcm16. Before this the engine read G.711 bytes as pcm16, heard only noise and never answered. Codecs match the G.711 reference
   tables bit for bit (`v2/tests/test_g711.py`). Clients that don't ask for G.711 are unchanged.
+- **OpenAI Realtime transcript events.** A session that sends the GA session shape (`session.type: "realtime"`) now gets an `item_id` on
+  `response.output_audio.delta` / `.done` and `response.output_audio_transcript.delta` / `.done` with the spoken text (the same text as
+  `response.output_text.delta`). OpenAI-style clients read what the agent said from the transcript events; without them the τ-Voice client
+  played our audio but its simulated caller got no text, so it kept asking "are you still there?". `OAI_EVENTS=1` turns this on for every
+  session. Other clients are unchanged (`v2/tests/test_oai_events.py`).
+- **Tool arguments follow the tool's schema types.** The model writes `<parameter=zip>19122</parameter>`, which parsed as the number 19122; a
+  parameter declared `"type": "string"` now gets `"19122"` (also inside string arrays). In τ-Voice retail every lookup by name and zip code
+  failed this way ("User not found" even with the right name). `"True"` / `"false"` for a boolean parameter become booleans. `v2/tests/test_tool_args.py`.
+- **Calls to tools the client did not declare stay inside the engine.** Policies often name tools the caller runs on their own phone
+  (τ-Voice telecom: `check_network_status`, `toggle_airplane_mode`); the model called them and the client answered "Tool not found", which
+  counts as an agent error. Now the thinker gets a local error telling it to walk the caller through the step instead.
+- Chat completions: `message.audio` now carries `expires_at`, which the OpenAI schema requires; litellm and the openai SDK rejected replies without it.
 - `extra_body.think_instructions` in `session.update`: the thinker can get its own system prompt (unset = the same as `instructions`, as before).
 - `session.heartbeat` (a keep-alive some API gateways send) is accepted silently instead of answered with an `unknown_event` error.
 - `FILL_HIST=0` / `FILL_ONCE=1` (both off by default): fillers the engine starts ("Let me…", "让我…") stay out of the history, and a filler is not

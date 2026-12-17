@@ -43,6 +43,7 @@ _sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..
 from core.turn import TurnConfig, TurnPolicy   # turn-taking state machine (v2/core/turn.py); parameters read from the same environment variables
 TCFG = TurnConfig.from_env()
 E = os.environ.get
+OAI_EVENTS = os.environ.get("OAI_EVENTS", "0") == "1"   # also send item ids + audio transcript events to sessions without session.type="realtime"
 LLM, LM, TTS, VOICE = E("LLM", "http://127.0.0.1:8001"), E("LLM_MODEL", "sophon-thinker"), E("TTS", "ws://127.0.0.1:8002/v1/audio/speech/stream"), E("VOICE", "chelsie")
 BUILTIN_V = set(E("BUILTIN_VOICES", "chelsie,chelsie_en,chelsie_zh").split(","))   # brand_* come out garbled on the v2 talker (12-08 test)
 TM = E("TURN_MODEL", "") or LM   # TURN_MODEL: a LoRA name used for the turn question only
@@ -251,6 +252,19 @@ def img_url(b):
     return b if b.startswith("data:image/") else ("data:image/jpeg;base64," + b) if b else None
 HIST_IMG = E("HIST_IMG", "0") == "1"   # 12-09 hotfix: past turns do not re-send their camera frame (vLLM limit: 2 images per prompt)
 TC_RE = re.compile(r"<tool_call>(.*?)</tool_call>", re.S); FN_RE = re.compile(r"<function=([^>\s]+)>(.*?)</function>", re.S); PA_RE = re.compile(r"<parameter=([^>\s]+)>(.*?)</parameter>", re.S)
+def fit_args(call, tools):
+    """Tool-call arguments follow the declared JSON schema types: the model writes <parameter=zip>19122</parameter>, which parses as a number,
+    but a "string" parameter must get "19122" (a number never matches a stored zip code, and "01234" would lose its leading zero)."""
+    fn = next((t.get("function") or {} for t in tools or [] if (t.get("function") or {}).get("name") == call.get("name")), None)
+    props = ((fn or {}).get("parameters") or {}).get("properties") or {}
+    def fit(v, sc):
+        ty = (sc or {}).get("type")
+        if ty == "string" and isinstance(v, (int, float)) and not isinstance(v, bool): return str(int(v)) if isinstance(v, float) and v.is_integer() else str(v)
+        if ty == "boolean" and isinstance(v, str) and v.strip().lower() in ("true", "false"): return v.strip().lower() == "true"
+        if ty == "array" and isinstance(v, list): return [fit(x, (sc or {}).get("items")) for x in v]
+        return v
+    if isinstance(call.get("arguments"), dict) and props: call["arguments"] = {k: fit(v, props.get(k)) for k, v in call["arguments"].items()}
+    return call
 def parse_calls(txt):
     out = []
     for blk in TC_RE.findall(txt):
@@ -363,13 +377,20 @@ async def thinker_tools(s, hist, a64, st):
                             elif r_: st["text"] = (st["base"] + reas).strip()
             if not reas and "</think>" in cont: reas, cont = cont.split("</think>", 1); reas = reas.replace("<think>", "")
             elif not reas and "<tool_call>" not in cont: reas, cont = cont.replace("<think>", ""), ""
-            calls = parse_calls(cont)
+            calls = [fit_args(c_, st.get("tools")) for c_ in parse_calls(cont)]
             if not calls:
                 st["text"] = (st["base"] + reas).strip() + (("\nConclusion: " + cont.strip()) if cont.strip() else ""); break
             if st.get("return_calls"): st["calls_out"] = calls; st["reas_out"] = reas; break   # chat completions: the calls go back to the caller
             tmsgs = [{"role": "assistant", "reasoning": reas, "content": cont}]; direct = False; handed = 0
             for cl in calls[:2]:
                 if st.get("released") is not None: await st["released"].wait()   # never act on a turn that has not been released
+                known = {(t.get("function") or {}).get("name") for t in st.get("tools") or []}
+                if known and cl["name"] not in known:   # never hand the client a call to a tool it did not declare (policies name tools the CALLER runs on their own device)
+                    out = "error: %s is not one of your tools. If it is something the caller does on their own phone or computer, tell them exactly what to do and ask what they see." % cl["name"]
+                    tmsgs.append({"role": "tool", "tool_call_id": "local_" + os.urandom(4).hex(), "content": out})
+                    st["base"] += f"{reas.strip()}\n[{cl['name']} -> {out}]\n"; reas = ""
+                    LOG.write(json.dumps(dict(ev="tool_call_undeclared", name=cl["name"], args=cl["arguments"]), ensure_ascii=False) + "\n"); LOG.flush()
+                    continue
                 # the same call from a reply that was cut (the user went on talking) is still waiting for its result: reuse it, do not call twice
                 key = cl["name"] + json.dumps(cl["arguments"], sort_keys=True, ensure_ascii=False); prev = st["reuse"].get(key); reused = False
                 if prev is not None and (prev[1].done() or prev[0] in st["pending"]) and time.monotonic() - prev[2] < CALL_REUSE_S:   # still waiting, or answered after the cut
@@ -450,6 +471,15 @@ class Sess:
     max_pf = property(lambda self: self.tp.max_pf)
     def clear_utt(self): self.tp.in_utt = False; self.tp.utt = []; self.tp.voiced = 0; self.tp.sil_ms = 0.0
     async def send(self, **e):
+        if getattr(self, "oai", False) and e.get("response_id"):   # OpenAI Realtime GA: audio and its transcript belong to one assistant item
+            ty = e.get("type"); e.setdefault("item_id", "item_" + str(e["response_id"]))
+            if ty == "response.output_text.delta":
+                tr = dict(type="response.output_audio_transcript.delta", response_id=e["response_id"], item_id=e["item_id"], output_index=0, content_index=0, delta=e.get("delta", ""))
+                try: await self.ws.send_str(json.dumps(tr))
+                except Exception: pass
+            elif ty == "response.output_audio.done":
+                try: await self.ws.send_str(json.dumps(dict(type="response.output_audio_transcript.done", response_id=e["response_id"], item_id=e["item_id"], output_index=0, content_index=0)))
+                except Exception: pass
         if e.get("type") == "response.output_audio.delta" and getattr(self, "out_codec", None):   # telephony: 24 kHz pcm16 -> 8 kHz G.711
             x = np.concatenate([self.out_rest, np.frombuffer(base64.b64decode(e["delta"]), "<i2")]); n = len(x) // 3 * 3
             self.out_rest = x[n:]; y = x[:n].astype(np.float32).reshape(-1, 3).mean(1)
@@ -892,6 +922,7 @@ async def realtime(req):
                     elif isinstance(_v, str) and _v.strip() in BUILTIN_V: se.bvoice = _v.strip()   # 12-08: a built-in talker voice picked per session (SillyTavern per-character voices)
                     _f = ((x.get("audio") or {}).get("input") or {}).get("format") or {}; _r = x.get("input_audio_sample_rate") or (_f.get("rate") if isinstance(_f, dict) else None)
                     if _r: se.in_rate = int(_r)
+                    if x.get("type") == "realtime" or OAI_EVENTS: se.oai = True   # OpenAI Realtime GA client: item ids + audio transcript events
                     _au = x.get("audio") or {}
                     _ic = g711_codec(((_au.get("input") or {}).get("format")) or x.get("input_audio_format"))
                     _oc = g711_codec(((_au.get("output") or {}).get("format")) or x.get("output_audio_format"))
@@ -1088,7 +1119,7 @@ async def chat(req):
             await resp.write(("data: " + json.dumps(chunk({}, "text", "stop" if status == "completed" else "error")) + "\n\n").encode()); await resp.write(b"data: [DONE]\n\n"); await resp.write_eof(); return resp
         if status != "completed": return web.json_response({"error": {"type": "server_error", "message": "reply " + status}}, status=500)
         msg = {"role": "assistant", "content": text.strip()}
-        if want_audio: msg["audio"] = {"id": "audio_" + cid[9:], "data": wav24(b"".join(pcm)), "format": "wav", "transcript": text.strip()}
+        if want_audio: msg["audio"] = {"id": "audio_" + cid[9:], "data": wav24(b"".join(pcm)), "format": "wav", "transcript": text.strip(), "expires_at": int(time.time()) + 3600}   # expires_at is required by the OpenAI schema (litellm / the openai SDK reject a message without it)
         return web.json_response({"id": cid, "object": "chat.completion", "created": created, "model": model, "choices": [{"index": 0, "message": msg, "finish_reason": "stop"}]})
     finally:
         if want_audio: se.stop_reply("closed")
