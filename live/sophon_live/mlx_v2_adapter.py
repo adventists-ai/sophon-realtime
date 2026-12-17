@@ -109,7 +109,8 @@ class MlxV2Adapter(MlxAdapter):
     """One conversation on the v2 Mac engine. send_audio, say, cancel, tool_result, close and the event stream (_put,
     _rid_now, _play) are MlxAdapter's; start, set_instructions and _log differ."""
 
-    async def start(self, *, instructions: str, voice: str, lang: str, tools: list, history: list) -> None:
+    async def start(self, *, instructions: str, voice: str, lang: str, tools: list, history: list, tts_lang: str = "", turn_mode: str = "") -> None:
+        self._note_live_args(lang, tts_lang, turn_mode)   # the GPT-Live face's arguments (MlxAdapter): logged, not applied
         if MlxEngine.brain is None:
             raise RuntimeError("the v2 Mac engine is not loaded")
         if MlxEngine.busy:                       # as MlxAdapter.start: wait (bounded) for the previous conversation's worker
