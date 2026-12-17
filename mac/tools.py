@@ -8,6 +8,7 @@ The thinker writes tool calls in the Qwen/Hermes format: <tool_call>{"name": ...
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import uuid
@@ -80,8 +81,52 @@ def _loads(s: str):
     return None
 
 
-def parse_tool_calls(text: str) -> list[dict]:
-    """[{"id", "name", "arguments": dict}] for every well-formed call in the thinker text."""
+_INT = re.compile(r"[+-]?\d{1,18}", re.ASCII)                     # ASCII digits only; 19 or more digits stay text
+_NUM = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d{1,3})?", re.ASCII)
+NUM_MAX_DIGITS = 18          # number text with more digits stays as written (a float would round it)
+
+
+def _fit(v, schema):
+    """One argument value in the type its schema declares, where the thinker's JSON gave it in another: a number for a string
+    parameter becomes its digits (a zip code 19122 must reach the tool as "19122"), "true" / "false" in any case for a boolean
+    become booleans, digit text for an integer or number becomes a number (ASCII digits, at most 18 of them, and a finite value;
+    other text stays as written). Arrays and objects are fitted item by item and
+    property by property. Anything else is left as written."""
+    ty = schema.get("type") if isinstance(schema, Mapping) else None
+    if ty == "string" and isinstance(v, (int, float)) and not isinstance(v, bool):
+        return str(int(v)) if isinstance(v, float) and v.is_integer() else str(v)
+    if ty == "boolean" and isinstance(v, str) and v.strip().lower() in ("true", "false"):
+        return v.strip().lower() == "true"
+    if ty == "integer" and isinstance(v, str) and _INT.fullmatch(v.strip()):
+        return int(v.strip())
+    if ty == "number" and isinstance(v, str) and _NUM.fullmatch(v.strip()):
+        s = v.strip()
+        if _INT.fullmatch(s):
+            return int(s)
+        f = float(s)
+        if math.isfinite(f) and sum(c.isdigit() for c in s.split("e")[0].split("E")[0]) <= NUM_MAX_DIGITS:
+            return f                 # "1e999" (infinity) is not JSON, and long digit text would be rounded: both stay text
+    if ty == "array" and isinstance(v, list):
+        return [_fit(x, schema.get("items")) for x in v]
+    if ty == "object" and isinstance(v, Mapping):
+        props = schema.get("properties") if isinstance(schema.get("properties"), Mapping) else {}
+        return {k: _fit(x, props.get(k)) for k, x in v.items()}
+    return v
+
+
+def fit_args(name: str, args: dict, tools) -> dict:
+    """`args` of a call to `name` with each declared parameter in its schema type (_fit). Parameters the schema does not list,
+    calls to a function that is not in `tools` (normalize_tools output) and calls without tools are returned unchanged."""
+    fn = next((t["function"] for t in tools or [] if t.get("function", {}).get("name") == name), None)
+    params = (fn or {}).get("parameters")
+    if not isinstance(params, Mapping) or not isinstance(params.get("properties"), Mapping):
+        return args
+    return _fit(args, {"type": "object", "properties": params["properties"]})
+
+
+def parse_tool_calls(text: str, tools=None) -> list[dict]:
+    """[{"id", "name", "arguments": dict}] for every well-formed call in the thinker text. With `tools` (normalize_tools output),
+    the arguments follow the declared parameter types (fit_args)."""
     out = []
     for m in _RE_CALL.finditer(text or ""):
         j = _loads(m.group(1))
@@ -90,7 +135,8 @@ def parse_tool_calls(text: str) -> list[dict]:
         args = j.get("arguments", j.get("parameters", {}))
         if isinstance(args, str):
             args = _loads(args) or {}
-        out.append({"id": "call_" + uuid.uuid4().hex[:12], "name": j["name"], "arguments": dict(args) if isinstance(args, Mapping) else {}})
+        args = dict(args) if isinstance(args, Mapping) else {}
+        out.append({"id": "call_" + uuid.uuid4().hex[:12], "name": j["name"], "arguments": fit_args(j["name"], args, tools)})
     return out
 
 

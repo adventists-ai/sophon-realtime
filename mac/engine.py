@@ -346,7 +346,7 @@ class Brain:
         while not st["done"] and not cancelled(): pull()       # finish the text for the history even if the talker stopped early
         gen.close()                                            # on this thread: a generator left open is finalised on whichever thread runs the garbage collector
         self.sig += [("gen", i) for i in range(st["ntok"])]
-        calls = parse_tool_calls(st["raw"]) if has_tool(st["raw"]) else []
+        calls = parse_tool_calls(st["raw"], self.tools) if has_tool(st["raw"]) else []
         return st["clean"] or ("" if calls else st["raw"]), (np.concatenate(out) if out else None), calls
 
 
