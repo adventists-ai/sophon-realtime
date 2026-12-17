@@ -6,6 +6,11 @@ repository, the weights on Hugging Face / ModelScope (git tags with the same nam
 
 ## Unreleased: v2 runtime
 
+- **Fade-in at the start of every synthesis** (`FADE_MS`, default 20 ms; `0` turns it off). The v2.0.3 talker often starts a clip with a
+  click (GPU retest of the 40 sentences from #36, 3 runs: clicks 0 → 10 of 120 with the default voice, 17 → 23 with a cloned voice). A 20 ms
+  raised-cosine fade on the first chunk of each synthesis removes them; no clip starts speaking within the first 30 ms, so no speech is lost.
+  End to end through the engine (60 replies, v2.0.3): clicks 5 → 0, sounds before speech 6 → 2, first audio unchanged (median 0.08 s into the clip).
+  `v2/tests/test_fade_in.py`.
 - **Telephony audio, 8 kHz G.711.** `session.update` may ask for `audio/pcmu` or `audio/pcma` (legacy `g711_ulaw` / `g711_alaw`) for input,
   output or both, as phone clients and the τ-Voice benchmark client do. Input is decoded at 8 kHz; replies go out as 8 kHz G.711 instead of
   24 kHz pcm16. Before this the engine read G.711 bytes as pcm16, heard only noise and never answered. Codecs match the G.711 reference

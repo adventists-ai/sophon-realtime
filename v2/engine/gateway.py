@@ -137,6 +137,13 @@ def g711_codec(f):
     f = str(f or "").lower()
     return "ulaw" if f in ("audio/pcmu", "g711_ulaw", "pcmu") else "alaw" if f in ("audio/pcma", "g711_alaw", "pcma") else None
 
+FADE_MS = float(E("FADE_MS", "20"))   # fade-in at the start of every synthesis: v2.0.3 often starts with a click (GPU retest of #36: clicks 0 -> 10 / 120)
+def fade_in(b, ms=None):
+    """raised-cosine fade over the first FADE_MS of a pcm16 24 kHz chunk (no clip starts speaking that early, so no speech is lost)"""
+    n = int(24000 * (FADE_MS if ms is None else ms) / 1000)
+    x = np.frombuffer(b, "<i2").astype(np.float32); n = min(n, len(x))
+    if n <= 0: return b
+    x[:n] *= 0.5 - 0.5 * np.cos(np.linspace(0, np.pi, n)); return np.clip(x, -32768, 32767).astype("<i2").tobytes()
 def mb_put(key, text, done, safe=0):
     p = os.path.join(MB, key)
     with open(p + ".tmp", "w", encoding="utf-8") as f: f.write(json.dumps({"text": text, "done": done, "safe": safe}, ensure_ascii=False))
@@ -588,6 +595,7 @@ class Sess:
                 tts = await s.ws_connect(TTS, max_msg_size=0); await tts.send_str(json.dumps({"type": "session.config", "voice": getattr(self, "bvoice", None) or VOICE, "response_format": "pcm", "split_granularity": "none", "stream_audio": True, "non_streaming_mode": False, "max_new_tokens": 4000}))
             async def pump():
                 nonlocal first, buf_end, sent
+                faded = FADE_MS <= 0
                 while True:
                     m = await asyncio.wait_for(tts.receive(), 40)
                     if m.type == aiohttp.WSMsgType.BINARY:
@@ -602,7 +610,9 @@ class Sess:
                         now = time.monotonic()
                         if first is None: first = now; info["first_audio"] = round(first - r["t_rel"], 3); info["first_after_sil"] = round(first - r["t_rel"] + r["wait"], 3)
                         d = len(m.data) / 48000; buf_end = max(now, buf_end or now) + d; sent += d; r["sent"] = sent; box["last"] = now; self.audio_end = max(self.audio_end, buf_end)
-                        await self.send(type="response.output_audio.delta", response_id=rid, delta=base64.b64encode(m.data).decode())
+                        data = m.data
+                        if not faded: data = fade_in(data); faded = True
+                        await self.send(type="response.output_audio.delta", response_id=rid, delta=base64.b64encode(data).decode())
                     elif m.type == aiohttp.WSMsgType.TEXT:
                         if json.loads(m.data).get("type") in ("session.done", "error"): break
                     else: break
@@ -851,7 +861,7 @@ async def _sess_say(self, text, hist_add=True):
                 if getattr(self, "voice", None):
                     with open(os.path.join(MB, key + ".voice"), "w", encoding="utf-8") as _vf: _vf.write(self.voice)
                 mb_put(key, seg, True, len(seg)); await tts.send_str(json.dumps({"type": "input.text", "text": "\u27e6S:%s\u27e7%s" % (key, seg)})); await tts.send_str(json.dumps({"type": "input.done"}))
-                held = []; vs = 0.0; sil = 0.0; need = 0.6 * _say_est(seg)
+                held = []; vs = 0.0; sil = 0.0; need = 0.6 * _say_est(seg); sfaded = FADE_MS <= 0
                 # the talker pads the end of a line with seconds of silence: silent chunks are held and only sent if voice follows; past PAD_MAX s of silence the rest is dropped.
                 # The segment ends at the talker's done, or after SAY_TAIL s of silence once the speech is about as long as its text (never on a pause in the middle).
                 while True:
@@ -866,6 +876,7 @@ async def _sess_say(self, text, hist_add=True):
                             continue
                         vs += d; sil = 0.0
                         for c in held + [m.data]:
+                            if not sfaded: c = fade_in(c); sfaded = True
                             now = time.monotonic(); self.audio_end = max(now, self.audio_end) + len(c) / 48000; nb += len(c)
                             await self.send(type="response.output_audio.delta", response_id=rid, delta=base64.b64encode(c).decode())
                         held = []
