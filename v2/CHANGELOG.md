@@ -8,3 +8,6 @@
   `tool_result` for an unknown call answer with errors.
 - Client tools with progress results (`final=false`), verbatim `session.say`, `session.note` (from the harness backend).
 - New switches, off by default: `SIDE_GATE` (+ `TURN_QV=3`), `META_CUT`, `PAD_MAX`.
+- Tool sessions: the speaker's copies of a tool call (`<tool_call>`/`<function=…>` markup, `name(arg=…)`, `[called …`) are cut
+  inside `clause()`, before they reach the talker. With character streaming they were read aloud as seconds of noise that no
+  text log showed, and every `session.say` queued behind that audio. Sessions without tools are unchanged.
