@@ -140,6 +140,8 @@ def speak_text(tts, voice, text, emit, cancelled, *, lang=None, default_lang="en
     * The talker gets spell(text, lang).
     * Release sampling (SAMPLING) with the repetition penalty over the whole utterance, and the end bound max_frames.
     * One synthesis at a time: whole_utterance_repetition holds TTS_LOCK while it patches the shared model's sampler.
+    * The first charstream.FADE_MS of the audio fade in, as in charstream.StreamTTS (the first sentence of a turn), so every
+      synthesis on the tool path starts the same way.
     """
     if not text or cancelled():
         return None, None
@@ -155,7 +157,8 @@ def speak_text(tts, voice, text, emit, cancelled, *, lang=None, default_lang="en
     cap = max_frames(n, lang, use_frame_cap)
     if tts.sample_rate != SAMPLE_RATE:
         raise RuntimeError(f"the talker runs at {tts.sample_rate} Hz, not {SAMPLE_RATE}")
-    parts = []
+    from charstream import FADE_MS, fade_in
+    parts, faded = [], False
     with whole_utterance_repetition(tts):
         gen = tts.generate(text=text, voice=voice, lang_code=lang, stream=True, streaming_interval=STREAM_INTERVAL_S,
                            max_tokens=cap, **SAMPLING)
@@ -164,6 +167,8 @@ def speak_text(tts, voice, text, emit, cancelled, *, lang=None, default_lang="en
                 if cancelled():
                     break
                 x = np.array(chunk.audio, dtype=np.float32)
+                if not faded and len(x):
+                    x, faded = fade_in(x, SAMPLE_RATE, FADE_MS), True
                 parts.append(x)
                 emit(x)
         finally:
