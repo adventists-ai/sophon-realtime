@@ -1,4 +1,4 @@
-"""charstream edges (#36): fade-in at the start of each synthesis, end after 1 s of quiet once the text is read, runaway cap.
+"""charstream edges (#36): fade-in at the start of each synthesis, runaway cap.
 Runs without MLX or a model: mlx is stubbed and the talker is replaced by a scripted one.
 Run from the repository root: python3 -m unittest discover -s mac_v2/tests -q"""
 import os, sys, types, unittest
@@ -21,12 +21,12 @@ class Scripted(cs.StreamTTS):
     """talker that never emits its end token; audio per step comes from `level(step)`"""
     def __init__(self, level, n_tok=5, **kw):
         self.sr = SR; self.chunk = 1; self.k = 0.0; self.level = level; self.n_tok = n_tok
-        for k, v in dict(fade_ms=cs.FADE_MS, end_quiet_s=cs.END_QUIET_S, cap_per_tok=cs.CAP_PER_TOK, cap_extra=cs.CAP_EXTRA).items():
+        for k, v in dict(fade_ms=cs.FADE_MS, cap_per_tok=cs.CAP_PER_TOK, cap_extra=cs.CAP_EXTRA).items():
             setattr(self, k, kw.get(k, v))
     def open(self):
         self.text = ""; self.ids = []; self.trail = []; self.closed = False; self.eos_fed = False; self.done = False
         self.started = False; self.waiting = False; self.steps = 0; self.open_ = True; self.out = []
-        self.faded = False; self.quiet = 0.0; self.ended = False
+        self.faded = False
     def push(self, text): self.ids = list(range(self.n_tok)); self.trail = [0] * self.n_tok
     def close(self): self.closed = True
     def _prefill(self): pass
@@ -54,21 +54,14 @@ class T(unittest.TestCase):
         self.assertEqual(chunks[0][0], 0.0); self.assertEqual(chunks[0][480], 0.5)
         self.assertTrue(all(c[0] == 0.5 for c in chunks[1:10]))                     # later chunks are not faded
 
-    def test_quiet_after_text_ends(self):
-        t, chunks = speak(lambda i: 0.5 if i < 10 else 0.0)                       # speech, then silence, no end token
-        quiet = sum(len(c) for c in chunks[10:]) / SR
-        self.assertTrue(t.done); self.assertGreaterEqual(quiet, 1.0); self.assertLess(quiet, 1.0 + 2 * FRAME / SR)
-
-    def test_pause_before_the_text_is_read_does_not_end(self):
-        t, chunks = speak(lambda i: 0.0 if i < 4 else (0.5 if i < 30 else 0.0), n_tok=6)   # quiet while text is still being read
-        self.assertTrue(any(c[0] == 0.5 for c in chunks))
-
     def test_runaway_cap(self):
-        t, chunks = speak(lambda i: 0.01)                                           # never quiet (about -40 dBFS), never ends
-        self.assertEqual(t.steps, cs.CAP_PER_TOK * 5 + cs.CAP_EXTRA)
+        t, chunks = speak(lambda i: 0.5 if i < 10 else 0.0)                       # speech, then silence, no end token
+        self.assertTrue(t.done); self.assertEqual(t.steps, cs.CAP_PER_TOK * 5 + cs.CAP_EXTRA)
+        t, chunks = speak(lambda i: 0.5, n_tok=20)                                 # longer text, longer cap
+        self.assertEqual(t.steps, cs.CAP_PER_TOK * 20 + cs.CAP_EXTRA)
 
     def test_off(self):
-        t, chunks = speak(lambda i: 0.5 if i < 10 else 0.0, fade_ms=0, end_quiet_s=0, cap_per_tok=0)
+        t, chunks = speak(lambda i: 0.5 if i < 10 else 0.0, fade_ms=0, cap_per_tok=0)
         self.assertEqual(chunks[0][0], 0.5); self.assertEqual(t.steps, 3000)        # the old behaviour: finish() runs to max_steps
 
 
