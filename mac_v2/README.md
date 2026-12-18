@@ -145,6 +145,23 @@ text arrives once it has been generated. `SOPHON_LIVE_ASR` names the input
 transcript model (default `mlx-community/Qwen3-ASR-0.6B-8bit`; empty for none). Keys (`SOPHON_LIVE_REALTIME_KEYS_FILE`), host and
 port work as for v1: see `live/README.md` and `mac/README.md`.
 
+### Computer use with one model (optional)
+
+The engine can also be the eyes and hands of a computer-use agent such as SGLive: the Live gateway serves the same model, with the
+DuplexJev-27B vision tower added, as an OpenAI Chat Completions endpoint that takes screenshots. The language weights are the ones
+the engine already holds, so this adds the vision tower's 0.9 GB, not a second copy of the 27B. Needs `pip install mlx-vlm==0.8.5`.
+
+```bash
+hf download adventists-ai/Sophon-Realtime-v2-29B --include "vision/*" --local-dir ~/sophon-v2-vision
+python mac_v2/make_executor_dir.py ~/sophon-mac-v2/models ~/sophon-v2-vision/vision ~/sophon-mac-v2/executor
+SOPHON_MLX_EXECUTOR=~/sophon-mac-v2/executor SOPHON_MAC_V2_TOOLS=1 bash mac_v2/start_live.sh   # executor on 127.0.0.1:8782
+```
+
+Point the agent's executor at `http://127.0.0.1:8782/v1` with `chat_template_kwargs: {"enable_thinking": false}`. Measured on an
+M4 Pro (48 GB) with SGLive's browser test pages: email, calendar, a flight changed mid-task and a food order all done correctly,
+about 12 s a step (a screenshot is cut to about 960x600, about 1400 prompt tokens); the executor and the voice share the GPU, so a
+step slows the spoken reply. Off unless `--mlx-executor` / `SOPHON_MLX_EXECUTOR` is given.
+
 ### Sound tags (optional)
 
 The talker can laugh, sigh and stress a word when the text carries a tag: `[laughter]`, `[sigh]`, `[breath]`, `<strong>word</strong>`.
