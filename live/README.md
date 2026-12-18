@@ -34,6 +34,7 @@ The gateway loads a small ASR model for the user transcript (`Qwen/Qwen3-ASR-0.6
 - Server events: `session.started`, `session.output_audio.delta` (continuous ~100 ms frames, silence when idle), `session.output_transcript.delta` (paced with playback), `session.input_transcript.delta`, `session.delegation.created` (adds an extra `task` field with what Sophon handed over), `session.commentary.appended`, `session.usage.updated`, `session.closed`, `error`.
 - Barge-in is handled server-side: when the user talks over Sophon, playback stops.
 - Optional settings: `SOPHON_LIVE_API_KEYS` (comma-separated bearer keys), `SOPHON_LIVE_ALLOW_ORIGINS` (browser origins allowed; other `Origin` headers are rejected, as in GPT-Live), `SOPHON_LIVE_VOICE`.
+- Noise suppression per session (optional): a GPT-Live session that sends `audio.input.noise_reduction: {"type": "near_field"}` in `session.start` gets WebRTC noise suppression on its input before the model hears it (10 ms frames, no added delay). It helps a device with a loud steady noise floor; with people talking nearby the model starts answering them too, so it is off unless the session asks. Needs `pip install webrtc-noise-gain` (or `SOPHON_LIVE_NS_LIB=<dir>` for a `pip --target` copy); without the library the session runs as before. `SOPHON_LIVE_NS_LEVEL` (0-4, default 2).
 
 ## OpenAI Realtime face: LiveKit and Pipecat
 
