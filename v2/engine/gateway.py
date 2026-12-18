@@ -17,6 +17,10 @@ One process per deployment. It talks to
 It serves ws /v1/realtime (a subset of the OpenAI Realtime events) and GET /health.
 
 Client -> server:  session.update {session: {instructions?, extra_body: {language: "en"|"zh", think_instructions?}}}  (think_instructions: the thinker's own system prompt; unset = same as instructions)
+                   extra_body.engine (12-18, optional, per session; unset keys keep the env setting): {long_hold, twait, fallback, vad_k: seconds / factor;
+                   direct_tools: [names]; fill_once, fill_hist, meta_cut, dedupe: bool}
+POST /v1/chat/completions with model "sophon-v2-executor" (RAW_MODELS) or "raw": true: plain chat straight to the thinker (images ok, text out, thinking off
+                   unless chat_template_kwargs.enable_thinking) -- one call per agent step, e.g. an executor reading a screenshot.
                    input_audio_buffer.append {audio: base64, format: "pcm16" (default) | "pcm_f32le"}   16 kHz mono, send continuously (silence included)
                    input_image_buffer.append {image: base64 JPEG/PNG or data URL}   vision: the newest picture is shown with what the user says next
                        (also accepted: "video_frames": [base64 JPEG] inside input_audio_buffer.append, about 1 frame/s for a camera); a frame counts
@@ -35,7 +39,7 @@ Environment (defaults in brackets): LLM [http://127.0.0.1:8001] LLM_MODEL [sopho
   SPEAK_MODEL [unset = LLM_MODEL] TAGS [0]  (optional: a speaker-only LoRA that writes sound tags; with TAGS=1 the tags reach the talker, use prompts/system_en_tags.txt)
   VG [1] VGN [1]  (before the thought is done, a clause that opens with a bare verdict word, or states a number, is held like the conclusion)
   TURN_CHECKS [0.2,0.35,0.5,0.8,1.3,2.0] TURN_THRS [0.7,0.6,0.5,0.35,0.25,0.15] TURN_QLANG [zh]"""
-import asyncio, aiohttp, base64, hashlib, io, json, math, os, random, re, sys, time, uuid, wave
+import asyncio, aiohttp, base64, copy, hashlib, io, json, math, os, random, re, sys, time, uuid, wave
 import numpy as np
 from aiohttp import web
 import sys as _sys
@@ -293,6 +297,37 @@ TOOL_ROUNDS, TOOL_WAIT, TBUD, TWAIT = int(E("TOOL_ROUNDS", "4")), float(E("TOOL_
 TOOLS_ASYNC = E("TOOLS_ASYNC", "0") == "1"
 CALL_REUSE_S = float(E("CALL_REUSE_S", "30"))   # a call (same tool, same arguments) still waiting from a reply the user cut is reused by the next reply
 DIRECT_TOOLS = set(x.strip() for x in E("DIRECT_TOOLS", "delegate").split(",") if x.strip())
+# 12-18 (SGLive): engine options per session, so one deployment serves clients that need different turn-taking / tool settings.
+# session.update {session: {extra_body: {engine: {...}}}}; a key that is not given keeps the process setting (the env var), out-of-range values are clamped.
+OPT_NUM = {"long_hold": (0.0, 2.0), "twait": (0.3, 90.0), "fallback": (0.5, 4.0), "vad_k": (1.5, 8.0)}
+OPT_BOOL = ("fill_once", "fill_hist", "meta_cut", "dedupe")
+def engine_opts(eo, old=None):
+    """eo: the client's extra_body.engine dict. Returns the session's option dict (old updated); unknown keys and bad values are ignored."""
+    out = dict(old or {})
+    if not isinstance(eo, dict): return out
+    for k, (lo, hi) in OPT_NUM.items():
+        v = eo.get(k)
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v: out[k] = min(hi, max(lo, float(v)))
+    for k in OPT_BOOL:
+        if isinstance(eo.get(k), bool): out[k] = eo[k]
+    dt_ = eo.get("direct_tools")
+    if isinstance(dt_, list): out["direct_tools"] = set(str(x).strip() for x in dt_[:16] if isinstance(x, str) and x.strip())
+    return out
+# 12-18 (SGLive): plain chat straight to the thinker (text out; no thought budget, no speaker, no audio): one model call per agent step,
+# e.g. an executor that reads a screenshot and writes its actions. Asked for by model name (RAW_MODELS) or "raw": true.
+RAW_MODELS = set(x.strip() for x in E("RAW_MODELS", "sophon-v2-executor").split(",") if x.strip())
+RAW_KEYS = ("messages", "max_tokens", "max_completion_tokens", "temperature", "top_p", "stop", "stream", "stream_options", "seed", "response_format", "presence_penalty", "frequency_penalty")
+RAW_MAX = int(E("RAW_MAX_TOKENS", "2048"))
+def raw_body(body, lm):
+    """the request sent to the thinker for a raw chat, or None when it is not a raw chat / has no messages."""
+    if not (body.get("raw") is True or (body.get("extra_body") or {}).get("raw") is True or (body.get("model") or "") in RAW_MODELS): return None
+    if not isinstance(body.get("messages"), list) or not body["messages"]: return None
+    f = {k: body[k] for k in RAW_KEYS if k in body}; f["model"] = lm
+    mt = f.pop("max_completion_tokens", None) or f.get("max_tokens") or 1024
+    f["max_tokens"] = max(1, min(int(mt), RAW_MAX))
+    ck = body.get("chat_template_kwargs") if isinstance(body.get("chat_template_kwargs"), dict) else {}
+    f["chat_template_kwargs"] = {"enable_thinking": bool(ck.get("enable_thinking", False))}
+    return f
 LSTRIP = re.compile(r"^[\s。，、,.!！?？;；:：…]+")
 TQUIET = float(E("TQUIET", "0.3"))   # tool mode: no tool call by the time the opening clause has played + TQUIET s -> go on speaking (-1: always wait for the thought, as v2gw_t5)
 PROG_SAY_S = float(E("PROG_SAY_S", "8")); SAY_TAIL = float(E("SAY_TAIL", "1.2")); PAD_MAX = float(E("PAD_MAX", "0"))   # unified engine: default 0 = v2gw-1.0.1 behaviour; v2h deployments set PAD_MAX=0.8   # tool mode: after this many seconds of silence while waiting for a result, say one short "still working" line (0 = never)
@@ -424,7 +459,7 @@ async def thinker_tools(s, hist, a64, st):
                     cid, fut = prev[0], prev[1]; reused = True
                 else:
                     cid = "call_" + os.urandom(6).hex(); fut = asyncio.get_running_loop().create_future()
-                    if not (TOOLS_ASYNC and cl["name"] in DIRECT_TOOLS): st["pending"][cid] = fut; st["reuse"][key] = (cid, fut, time.monotonic())
+                    if not (TOOLS_ASYNC and cl["name"] in st.get("direct_tools", DIRECT_TOOLS)): st["pending"][cid] = fut; st["reuse"][key] = (cid, fut, time.monotonic())
                     else: st["open_calls"][cid] = dict(cl, t=time.monotonic())
                 st["calls"].append(dict(call_id=cid, **cl))
                 if not reused:
@@ -443,8 +478,8 @@ async def thinker_tools(s, hist, a64, st):
                 else: st["pending"].pop(cid, None)
                 tmsgs.append({"role": "tool", "tool_call_id": cid, "content": str(out)})
                 st["base"] += f"{reas.strip()}\n[called {cl['name']}({json.dumps(cl['arguments'], ensure_ascii=False)}) -> {str(out)[:1500]}]\n"; reas = ""
-                if cl["name"] in DIRECT_TOOLS: direct = True
-                if cl["name"] in DIRECT_TOOLS and cid in st.get("says", {}): st["say_direct"] = st["says"].pop(cid)
+                if cl["name"] in st.get("direct_tools", DIRECT_TOOLS): direct = True
+                if cl["name"] in st.get("direct_tools", DIRECT_TOOLS) and cid in st.get("says", {}): st["say_direct"] = st["says"].pop(cid)
                 if cid in st.get("silent", ()): st["silent"].discard(cid); direct = "silent"
             if handed and handed == len(calls[:2]): st["text"] = st["base"].strip(); break
             st["text"] = st["base"].strip(); msgs += tmsgs; st["tool_msgs"] += tmsgs
@@ -487,7 +522,7 @@ async def speak1(s, sysp, hist, a64, reasoning, said, max_new, clause):
 class Sess:
     def __init__(self, ws, app):
         self.ws, self.s = ws, app["s"]; self.lang = "en"; self.sysp = None; self.tsysp = None; self.hist = []; self.last_said = ""; self.fills_used = set()
-        self.tp = TurnPolicy(TCFG); self.check_task = None; self.nresp = 0
+        self.tp = TurnPolicy(TCFG); self.check_task = None; self.nresp = 0; self.opts = {}   # opts: per-session engine options (engine_opts)
         self.manual = False; self.mbuf = []; self.parts = []   # half duplex: audio since the last commit; committed / typed user parts not answered yet
         self.tools = []; self.pending = {}; self.notes = []; self.audio_end = 0.0; self.saying = 0; self.say_lock = asyncio.Lock(); self.say_gen = 0; self.silent = set(); self.says = {}; self.open_calls = {}; self.call_reuse = {}   # tools and says (from v2h); open_calls: TOOLS_ASYNC hand-offs waiting for their result
     # turn state lives in the core policy; these names stay for the protocol handlers and the logs
@@ -496,6 +531,7 @@ class Sess:
     gen = property(lambda self: self.tp.gen)
     t_sil = property(lambda self: self.tp.t_sil)
     max_pf = property(lambda self: self.tp.max_pf)
+    def opt(self, k, d): return self.opts.get(k, d)
     def clear_utt(self): self.tp.in_utt = False; self.tp.utt = []; self.tp.voiced = 0; self.tp.sil_ms = 0.0
     async def send(self, **e):
         if getattr(self, "oai", False) and e.get("response_id"):   # OpenAI Realtime GA: audio and its transcript belong to one assistant item
@@ -583,7 +619,7 @@ class Sess:
         if SPEAK_X: sysp = sysp + "\n\n" + SPEAK_X
         if self.notes: sysp = sysp + "\n\n" + "\n".join(self.notes[-3:])
         _TS[0] += 1; st = dict(text="", ntok=0, closed=False, done=False, cut=False, sid="t%d" % _TS[0], emit=((lambda e: self.send(**e)) if (getattr(self, "tev", False) or os.environ.get("THOUGHT_EVENTS") == "1" or self.tools) else None)); tk = None; said = r.get("resume_said", ""); info = dict(ev="reply", resumed=bool(r.get("resume_said"))); tts = None; rid = None; sent = 0.0
-        st.update(base="", calls=[], tool_msgs=[], pending=self.pending, open_calls=self.open_calls, silent=self.silent, says=self.says, reuse=self.call_reuse, emit_std=True, tools=self.tools or None, sysp=sysp, lang=self.lang, released=r["ev"])
+        st.update(base="", calls=[], tool_msgs=[], pending=self.pending, open_calls=self.open_calls, silent=self.silent, says=self.says, reuse=self.call_reuse, emit_std=True, tools=self.tools or None, sysp=sysp, lang=self.lang, released=r["ev"], direct_tools=self.opt("direct_tools", DIRECT_TOOLS))
         tsrc = self.tsysp or self.sysp   # the thinker's own instructions (extra_body.think_instructions) if given, else the speaker's
         if THINK_PERSONA and tsrc: st["tsys"] = [{"role": "system", "content": tsrc + ("\n\n" + ABOUT_REF if ABOUT_REF else "")}]
         elif BARE_DEFAULT: st["tsys"] = []
@@ -605,7 +641,8 @@ class Sess:
                 # LONG_HOLD: with character streaming the first sound comes ~0.1 s after the turn is taken, so every wrong take-over inside a long, multi-sentence
                 # utterance becomes audible (before, the speech model needed ~0.6 s and most of them were withdrawn unheard). After a LONG utterance (>= LONG_S s)
                 # the reply waits LONG_HOLD s before its first sound: if the user goes on, it is withdrawn silently and merged. Short questions are not delayed.
-                if LONG_HOLD > 0 and isinstance(a64, str) and a64 and len(a64) * 3 / 4 / 32000 >= LONG_S: info["long_hold"] = LONG_HOLD; await asyncio.sleep(LONG_HOLD)
+                lh = self.opt("long_hold", LONG_HOLD)
+                if lh > 0 and isinstance(a64, str) and a64 and len(a64) * 3 / 4 / 32000 >= LONG_S: info["long_hold"] = lh; await asyncio.sleep(lh)
                 self.nresp += 1; rid = f"resp_{id(self) % 100000}_{self.nresp}"; st["rid"] = rid; await self.send(type="response.created", response={"id": rid, "status": "in_progress"})
                 info["spec_to_rel"] = round(r["t_rel"] - r["t0"], 3); info["rel_to_here"] = round(time.monotonic() - r["t_rel"], 3); t_c = time.monotonic()
                 await tts_open()
@@ -719,7 +756,7 @@ class Sess:
                     # (no invented results); the call closes this response, the answer comes as a new response (as OpenAI Realtime clients expect).
                     t_h = time.monotonic(); r["quiet"] = True
                     await seg_close()   # the opening plays to its end while the thinker decides (an open synthesis holds its last characters back)
-                    while not tdone() and time.monotonic() - t_h < TWAIT:
+                    while not tdone() and time.monotonic() - t_h < self.opt("twait", TWAIT):
                         if not st["calls"] and TQUIET >= 0 and (buf_end is None or buf_end - time.monotonic() < LEAD - TQUIET): break
                         if rid is not None and len(st["calls"]) > ncall0:
                             ncall0 = len(st["calls"]); await seg_close(); r["quiet"] = True
@@ -776,9 +813,10 @@ class Sess:
                     F_ = FILL.get(self.lang, FILL["en"])
                     if fill < len(F_) and not self.tools:   # tool mode: no self-written filler (it invents results); hold quietly for the thought / tool call
                         ftxt, _ = await speak(s, sysp, hist, a64, tb(st, lvl), said + F_[fill], 30, True); txt = F_[fill] + ftxt; eos = False; fill += 1; is_fill = True
-                        if (META_CUT and META_RE.search(ftxt)) or (FILL_ONCE and FNORM(txt) in self.fills_used):
+                        mc, fo = self.opt("meta_cut", META_CUT), self.opt("fill_once", FILL_ONCE)
+                        if (mc and META_RE.search(ftxt)) or (fo and FNORM(txt) in self.fills_used):
                             # the filler would go on about the instructions (META_CUT), or this session already heard it (FILL_ONCE): hold quietly instead (no filler)
-                            if META_CUT and META_RE.search(ftxt): info["meta_cut"] = info.get("meta_cut", 0) + 1; info.setdefault("meta_text", []).append(ftxt[:80])
+                            if mc and META_RE.search(ftxt): info["meta_cut"] = info.get("meta_cut", 0) + 1; info.setdefault("meta_text", []).append(ftxt[:80])
                             else: info["fill_rep"] = info.get("fill_rep", 0) + 1
                             await seg_close(); t_h = time.monotonic(); held = True
                             while not (st["done"] or st["closed"]) and time.monotonic() - t_h < HOLD_MAX: await asyncio.sleep(0.05)
@@ -786,11 +824,13 @@ class Sess:
                         if CONC.search(txt) or (VG and VERD.search(txt)) or (VGN and NUMW.search(txt)) or (self.tools and TOOLNEG.search(txt)): continue
                     else:
                         await seg_close(); t_h = time.monotonic(); held = True
-                        while not (st["done"] or st["closed"]) and not (self.tools and st["calls"]) and time.monotonic() - t_h < (TWAIT if self.tools else HOLD_MAX): await asyncio.sleep(0.05)
+                        while not (st["done"] or st["closed"]) and not (self.tools and st["calls"]) and time.monotonic() - t_h < (self.opt("twait", TWAIT) if self.tools else HOLD_MAX): await asyncio.sleep(0.05)
                         if self.tools and st["calls"]: held = False   # a call is on its way: the TWAIT path takes over (the guards stay on)
                         info["held_s"] = round(time.monotonic() - t_h, 2); continue
                 if self.tools and tool_mark(txt, self.tools) is not None:   # a whole clause that is a tool call (it was not streamed): drop it, the reply goes on
                     info["tool_mark_drop"] = info.get("tool_mark_drop", 0) + 1; continue
+                if self.tools and self.opt("dedupe", False) and len(FNORM(txt)) > 8 and FNORM(txt) in FNORM(said):   # opt-in: a clause this reply already said (the speaker repeating itself after a tool wait) ends the reply
+                    info["dup_cut"] = info.get("dup_cut", 0) + 1; break
                 await start()
                 if txt.strip(): box.pop("lstrip", None)
                 if is_fill:
@@ -845,7 +885,7 @@ class Sess:
             if tts is not None: await tts.close()
             if r.get("released") and said.strip() and not r.get("merged"):
                 htxt = said
-                if not FILL_HIST:
+                if not self.opt("fill_hist", FILL_HIST):
                     for f_ in r.get("fills", []): htxt = htxt.replace(f_, "", 1)
                 self.hist.append({"user": a64, "text": (htxt + "".join(r.get("say_extra", []))).strip(), "tool_msgs": st.get("tool_msgs") or []}); self.last_said = said.strip()
             self.tp.reply_done(r)
@@ -945,6 +985,10 @@ async def realtime(req):
                 if ty == "session.update":
                     x = e.get("session") or {}; eb = x.get("extra_body") or {}; se.lang = str(eb.get("language") or "en")[:2]; se.lang = se.lang if se.lang in ("en", "zh") else "en"
                     if "think_instructions" in eb: se.tsysp = eb.get("think_instructions") or None
+                    if isinstance(eb.get("engine"), dict):   # 12-18: per-session engine options (engine_opts)
+                        se.opts = engine_opts(eb["engine"], se.opts)
+                        if "vad_k" in se.opts or "fallback" in se.opts:   # the turn policy keeps its state; only its thresholds change
+                            c_ = copy.copy(TCFG); c_.vad_k = se.opts.get("vad_k", TCFG.vad_k); c_.fallback = se.opts.get("fallback", TCFG.fallback); se.tp.c = c_
                     if x.get("instructions"): se.sysp = x["instructions"]
                     td = x["turn_detection"] if "turn_detection" in x else ((x.get("audio") or {}).get("input") or {}).get("turn_detection", "_")
                     if td != "_":   # null / {"type": "none"} = half duplex; {"type": "server_vad" | "semantic_vad"} = the model takes turns (default)
@@ -1081,9 +1125,25 @@ async def text_reply(s, sysp, hist, u, out, st=None):
             for c in j["choices"]:
                 d = (c.get("delta") or {}).get("content") or ""
                 if d: await out(d)
+async def chat_raw(req, f, model):
+    """raw chat (raw_body): the thinker's own answer, passed through; only the model name is changed back."""
+    s = req.app["s"]; name = json.dumps(LM).encode(); alias = json.dumps(model).encode()
+    async with s.post(U, json=f) as r:
+        if f.get("stream"):
+            resp = web.StreamResponse(status=r.status, headers={"Content-Type": r.headers.get("Content-Type", "text/event-stream"), "Cache-Control": "no-cache"}); await resp.prepare(req)
+            async for line in r.content: await resp.write(line.replace(b'"model":' + name, b'"model":' + alias).replace(b'"model": ' + name, b'"model": ' + alias))
+            await resp.write_eof(); return resp
+        data = await r.read()
+        try: j = json.loads(data)
+        except ValueError: return web.Response(status=r.status, body=data, content_type="application/json")
+        if isinstance(j, dict) and "model" in j: j["model"] = model
+        return web.json_response(j, status=r.status)
 async def chat(req):
     try:
-        body = await req.json(); msgs = body.get("messages") or []; sysp = None; hist = []; cur = []; last_a = None; tcarry = []
+        body = await req.json()
+        f = raw_body(body, LM) if isinstance(body, dict) else None
+        if f is not None: return await chat_raw(req, f, body.get("model") or "sophon-v2-executor")
+        msgs = body.get("messages") or []; sysp = None; hist = []; cur = []; last_a = None; tcarry = []
         tools = norm_tools(body.get("tools")) if body.get("tools") and body.get("tool_choice") != "none" else []
         for m in msgs:
             role, c = m.get("role"), m.get("content")
@@ -1160,7 +1220,7 @@ async def chat(req):
     finally:
         if want_audio: se.stop_reply("closed")
         elif not tt.done(): tt.cancel()
-async def models(req): return web.json_response({"object": "list", "data": [{"id": "sophon-realtime-v2", "object": "model", "owned_by": "adventists-ai"}]})
+async def models(req): return web.json_response({"object": "list", "data": [{"id": "sophon-realtime-v2", "object": "model", "owned_by": "adventists-ai"}] + [{"id": m, "object": "model", "owned_by": "adventists-ai"} for m in sorted(RAW_MODELS)]})
 async def mk(app): app["s"] = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=600), connector=aiohttp.TCPConnector(limit=0))
 async def health(req): return web.json_response({"ok": True})
 app = web.Application(client_max_size=64 * 2**20); app.on_startup.append(mk); app.router.add_get("/v1/realtime", realtime); app.router.add_get("/health", health); app.router.add_post("/v1/chat/completions", chat); app.router.add_get("/v1/models", models)
