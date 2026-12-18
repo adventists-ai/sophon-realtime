@@ -1156,7 +1156,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     if args.engine == "mlx":                                    # the Mac engine runs in this process: load it before serving
         from .mlx_adapter import MLX_ASR_DEFAULT, MlxASR, MlxEngine
-        if os.environ.get("SOPHON_MAC_VERSION", "1") == "2":       # the v2 engine in mac_v2/ (or SOPHON_MAC_V2_DIR), conversation only
+        if os.environ.get("SOPHON_MAC_VERSION", "1") == "2":       # the v2 engine in mac_v2/ (or SOPHON_MAC_V2_DIR)
             from .mlx_v2_adapter import load_v2
             load_v2(args.mlx_root, args.mlx_lang, args.mlx_voice)
         else:

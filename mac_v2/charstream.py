@@ -15,6 +15,7 @@ Rules taken from the Linux gateway (where breaking them cost 30-40 points of spo
 Start of each synthesis (the same as the GPU engine, #36 / #57): the first FADE_MS of audio fades in (raised cosine), so a talker
 that starts on a transient does not click.
 """
+import math
 import time
 import mlx.core as mx
 import numpy as np
@@ -29,12 +30,42 @@ def fade_in(w, sr, ms=FADE_MS):
     w = np.array(w, dtype=np.float32, copy=True); w[:n] *= 0.5 - 0.5 * np.cos(np.linspace(0, np.pi, n, dtype=np.float32)); return w
 
 
+# The optional end bound (cap="release"): the CUDA release stops the talker after 12 frames per character of the text it was given,
+# plus 60 frames; past that bound only the end token is allowed.
+RELEASE_FRAMES_PER_CHAR = 12
+RELEASE_SLACK_FRAMES = 60
+
+
+def end_bound(text, cap="none", char_cap=None):
+    """Frames after which an utterance of `text` is stopped, or None (no bound). cap="none": no bound (the default).
+    cap="release": 12 * characters + 60; char_cap=(frames per character, offset) tightens it to min(release, ceil(a * n + b)), n counted
+    without surrounding whitespace."""
+    if cap == "none":
+        return None
+    lim = RELEASE_FRAMES_PER_CHAR * max(1, len(text)) + RELEASE_SLACK_FRAMES
+    if char_cap:
+        a, b = char_cap
+        lim = min(lim, int(math.ceil(a * max(1, len(text.strip())) + b)))
+    return lim
+
+
 class StreamTTS:
+    """Options beyond the first ones, all off by default (the default reproduces the chat reply's synthesis):
+      * sub_temperature, sub_top_k, sub_top_p: sampling of the code predictor's groups; None = the same as the first group;
+      * rep_whole: the repetition penalty sees every code-0 token of the utterance instead of the sampler's default window;
+      * cap="release": a forced stop at end_bound() frames, armed once the text is closed; char_cap (given to open()) tightens it;
+      * min_new_tokens: the end token is allowed only once the utterance has this many frames (and its text is closed).
+    eos_step (the frame the utterance ended on), forced (it hit the bound) and limit are kept per utterance."""
+
     def __init__(self, model, voice="chelsie", lang="english", temperature=0.7, chunk_s=0.08, top_k=50, top_p=1.0, rep=1.05, steps_per_tok=0.0,
-                 fade_ms=FADE_MS):
+                 fade_ms=FADE_MS, sub_temperature=None, sub_top_k=None, sub_top_p=None, rep_whole=False, cap="none", min_new_tokens=0):
         self.k = steps_per_tok
         self.fade_ms = fade_ms
         self.m = model; self.voice = voice; self.lang = lang; self.temp = temperature; self.top_k = top_k; self.top_p = top_p; self.rep = rep
+        self.sub_temp = temperature if sub_temperature is None else sub_temperature
+        self.sub_top_k = top_k if sub_top_k is None else sub_top_k
+        self.sub_top_p = top_p if sub_top_p is None else sub_top_p
+        self.rep_whole = rep_whole; self.cap = cap; self.min_new = min_new_tokens; self.char_cap = None
         self.chunk = max(1, int(round(chunk_s * 12.5))); self.sr = model.sample_rate; self.open_ = False
         tc = model.config.talker_config; self.tc = tc; self.eos_id = tc.codec_eos_token_id
         self.sup_open = [i for i in range(tc.vocab_size - 1024, tc.vocab_size)]                 # while open: the end token is masked too
@@ -50,8 +81,10 @@ class StreamTTS:
     def _temb(self, ids):
         T = self.m.talker; return T.text_projection(T.get_text_embeddings()(mx.array([ids])))
 
-    def open(self):
-        """start a new utterance (segment)"""
+    def open(self, lang=None, char_cap=None):
+        """start a new utterance (segment). lang: the codec language tag for it (else the current one); char_cap: see end_bound"""
+        if lang: self.lang = lang
+        self.char_cap = char_cap; self.eos_step = None; self.forced = False; self.limit = None
         self.text = ""; self.fed = 0; self.ids = []; self.trail = []; self.closed = False; self.eos_fed = False; self.done = False
         self.cache = None; self.codes = []; self.tok_hist = []; self.dec = 0; self.next_in = None; self.next_codec = None; self.started = False; self.waiting = False; self.steps = 0; self.open_ = True
         self.faded = False
@@ -63,6 +96,7 @@ class StreamTTS:
 
     def close(self):
         self.closed = True; self._release()
+        self.limit = end_bound(self.text, self.cap, self.char_cap)
 
     def _release(self):
         ids = self._tok(self.text)
@@ -97,15 +131,18 @@ class StreamTTS:
 
     def _step(self):
         m = self.m; T = m.talker; tc = self.tc
+        if self.eos_fed and self.limit is not None and self.steps >= self.limit:
+            self.forced = True; self.done = True; self.eos_step = self.steps; return     # the end bound: not even this frame is made
         if self.next_in is not None: x, kind = self.next_in, "prefill"; self.next_in = None
         else: te, kind = self._text_in(); x = te + self.next_codec
         logits, hidden = T(x, cache=self.cache)
         # while the text is open the end token is allowed only on a padding step: there it means "everything given so far has been
         # spoken". That step is then undone (the KV cache is trimmed) and the talker waits for more text instead of ending the utterance
         # or inventing words (masking the end token on padding makes it babble).
-        sup = self.sup_closed if (self.closed or kind == "pad") else self.sup_open
+        sup = self.sup_closed if ((self.closed and len(self.codes) >= self.min_new) or kind == "pad") else self.sup_open
+        kw = {"repetition_context_size": max(1, len(self.tok_hist))} if self.rep_whole else {}
         tok = m._sample_token(logits, temperature=self.temp, top_k=self.top_k, top_p=self.top_p, repetition_penalty=self.rep,
-                              generated_tokens=self.tok_hist or None, suppress_tokens=sup)
+                              generated_tokens=self.tok_hist or None, suppress_tokens=sup, **kw)
         is_eos = tok[0, 0] == self.eos_id
         if not self.closed and kind == "pad":
             mx.eval(is_eos)
@@ -117,11 +154,11 @@ class StreamTTS:
         for i in range(tc.num_code_groups - 1):
             ci = mx.concatenate([ch, T.get_input_embeddings()(tok)], axis=1) if i == 0 else T.code_predictor.codec_embedding[i - 1](codes[-1])
             cl, self.code_cache, _ = T.code_predictor(ci, cache=self.code_cache, generation_step=i)
-            codes.append(m._sample_token(cl, temperature=self.temp, top_k=self.top_k, top_p=self.top_p))
+            codes.append(m._sample_token(cl, temperature=self.sub_temp, top_k=self.sub_top_k, top_p=self.sub_top_p))
         emb = T.get_input_embeddings()(tok)
         for i, c in enumerate(codes[1:]): emb = emb + T.code_predictor.codec_embedding[i](c)
         self.next_codec = emb; mx.eval(self.next_codec, is_eos); self.steps += 1
-        if bool(is_eos.item()): self.done = True; return
+        if bool(is_eos.item()): self.done = True; self.eos_step = self.steps; return
         self.tok_hist.append(int(tok[0, 0])); self.codes.append(mx.concatenate(codes, axis=1))
 
     def _decode(self, final=False):

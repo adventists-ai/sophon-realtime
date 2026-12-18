@@ -237,6 +237,37 @@ class Load(V2Base):
         self.assertIs(MlxEngine.brain, before)
 
 
+    def test_function_calling_is_off_unless_the_switch_is_set(self):
+        import sophon_live.mlx_v2_adapter as m
+        asked = []
+        self.addCleanup(setattr, MlxEngine, "tool_config", None); self.addCleanup(setattr, MlxEngine, "fills", {})
+
+        class Mixin:
+            pass
+
+        class Config:
+            call_fill = False
+
+            @classmethod
+            def from_env(cls):
+                return cls()
+        sys.modules["engine"].make_prompt_cache = lambda *a, **k: None
+        with mock.patch.object(m, "_tool_modules", lambda mac: asked.append(mac) or (Mixin, Config)):
+            for value in (None, "0", "", "true"):
+                env = {} if value is None else {"SOPHON_MAC_V2_TOOLS": value}
+                with mock.patch.dict(os.environ, env):
+                    if value is None:
+                        os.environ.pop("SOPHON_MAC_V2_TOOLS", None)
+                    load_v2("/m", "en", "chelsie")
+                self.assertIsNone(MlxEngine.tool_config, value)
+                self.assertIs(type(MlxEngine.brain), FakeBrain, value)      # the engine's own Brain, as without the tool path
+            self.assertEqual(asked, [])                                      # off: the tool path is not even imported
+            with mock.patch.dict(os.environ, {"SOPHON_MAC_V2_TOOLS": "1"}):
+                load_v2("/m", "en", "chelsie")
+            self.assertIsInstance(MlxEngine.tool_config, Config)
+            self.assertIsInstance(MlxEngine.brain, Mixin); self.assertIsInstance(MlxEngine.brain, FakeBrain)
+            self.assertEqual(len(asked), 1)
+
     def test_load_refuses_without_an_engine_file(self):
         os.remove(os.path.join(self.tmp.name, "engine.py"))
         with self.assertRaisesRegex(RuntimeError, "no v2 engine.py"):
