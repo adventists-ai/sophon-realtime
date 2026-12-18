@@ -27,6 +27,7 @@ from websockets.datastructures import Headers
 
 from .adapters import V2Adapter, VllmOmniAdapter, make_adapter, make_engine
 from .echo_gate import EchoGate
+from . import denoise
 from . import sched
 from .realtime import RealtimeSession
 
@@ -324,6 +325,7 @@ class LiveSession:
             except (TypeError, ValueError): self.lead_s = CLIENT_LEAD_MS / 1000
             log.info("session %s playback=client lead=%.1fs", self.id, self.lead_s)
         voice = (sess.get("audio") or {}).get("output", {}).get("voice") or "marin"
+        self.ns = denoise.make(sess, self.id)          # 按会话开的上行降噪（audio.input.noise_reduction），见 denoise.py
         delegation = sess.get("delegation") or {}
         tools = [DELEGATE[self.lang]] if delegation.get("type") == "client" else []
         if tools and getattr(self, "speak_lang", self.lang) == "ja":   # Claude 11-14：日语会话的过渡语用日语
@@ -353,7 +355,8 @@ class LiveSession:
         self.started = True; self.start_wall = time.time(); SESSIONS[self.id] = self
         await self.send({"type": "session.started", "session": {
             "id": self.id, "object": "live.session", "model": self.model, "status": "active", "expires_at": int(time.time()) + 7200,
-            "audio": sess.get("audio") or {"format": {"type": "audio/pcm", "rate": rate}}, "delegation": delegation, "store": bool(sess.get("store", False))}})
+            "audio": sess.get("audio") or {"format": {"type": "audio/pcm", "rate": rate}}, "delegation": delegation, "store": bool(sess.get("store", False)),
+            **({"noise_reduction": "on"} if self.ns is not None else {})}})
         log.info("session %s started lang=%s/" + getattr(self, "speak_lang", "") + " rate=%d instructions=%d chars history=%d delegation=%s", self.id, self.lang, rate,
                  len(self.instructions), len(hist), delegation.get("type"))
         if os.environ.get("SOPHON_LIVE_DUMP_START"):   # 调试：落盘 session.start 实际内容（Claude 11-13）
@@ -401,6 +404,10 @@ class LiveSession:
                 if k and self.last_client_audio - self.echo_log_t > 5:
                     self.echo_log_t = self.last_client_audio
                     log.info("session %s echo gate: %s", self.id, self.echo.summary())
+            if getattr(self, "ns", None) is not None:   # 降噪放在回声门之后；录音（raw）保持原声
+                a = self.ns.feed(a)
+                if not a.size:                           # 不足 10 ms：留到下一包
+                    self._rec(audio=raw); return
             self._user(a, raw)
             if not getattr(self, "turn_mode", ""):   # 半双工下打断由客户端决定（session.response.cancel），网关不按音量停播
                 self._barge_check(a)
