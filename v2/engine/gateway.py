@@ -6,6 +6,7 @@ Client tools: session.update tools -> the thinker may call them; {"type": "tool_
   until the result (TWAIT), and the answer comes as a new response. TOOLS_ASYNC=1: a direct call is handed off, its result is said whenever it comes.
 session.say {text}: said verbatim in the session voice after the audio already queued (long texts in sentence groups); the user speaking over it stops it.
 session.note {text}: a silent note for the model (added to the system prompt of the next replies).
+SGLang-Omni /v1/realtime forms are taken too (12-19, so one client, e.g. SGLive, runs on both): see sglang_event().
 Optional switches, all off by default: SIDE_GATE (backchannels / side talk neither stop a reply nor get answered; needs TURN_QV=3), META_CUT,
 PAD_MAX (drop the talker's tail silence beyond this many seconds).
 
@@ -258,6 +259,24 @@ def UC(a64):
     else:
         img = getattr(a64, "img", None); base = [AU(a64)] if a64 else []
     return ([{"type": "image_url", "image_url": {"url": img}}] if img else []) + base
+SGLANG_TYPES = {"sglang.say": "session.say", "sglang.note": "session.note", "sglang.input_image.append": "input_image_buffer.append"}
+def sglang_event(e):
+    """An SGLang-Omni /v1/realtime client event in this engine's own form: sglang.say / sglang.note / sglang.input_image.append;
+    session.sglang.engine / .voice (= extra_body.engine / .voice; extra_body wins); a function_call_output item's sglang.say / sglang.speak
+    (= tool_result say / speak). Other events are returned as they are."""
+    ty = e.get("type")
+    if ty in SGLANG_TYPES: return dict(e, type=SGLANG_TYPES[ty])
+    if ty == "session.update" and isinstance((e.get("session") or {}).get("sglang"), dict):
+        x = dict(e["session"]); sg = x.pop("sglang"); eb = dict(x.get("extra_body") or {})
+        for k in ("engine", "voice"):
+            if k in sg and k not in eb: eb[k] = sg[k]
+        x["extra_body"] = eb; return dict(e, session=x)
+    if ty == "conversation.item.create" and isinstance((e.get("item") or {}).get("sglang"), dict):
+        it = dict(e["item"]); sg = it.pop("sglang")
+        if sg.get("say"): it["say"] = sg["say"]
+        if sg.get("speak") is False: it["speak"] = False
+        return dict(e, item=it)
+    return e
 def img_url(b):
     b = (b or "").strip()
     return b if b.startswith("data:image/") else ("data:image/jpeg;base64," + b) if b else None
@@ -980,8 +999,9 @@ async def realtime(req):
             if not isinstance(e, dict): await se.send(type="error", error={"type": "invalid_request_error", "code": "invalid_event", "message": "an event must be a JSON object"}); continue
             ty = e.get("type")
             try:   # (open package 12-11) a bad event gets an error event; the session stays open
+                e = sglang_event(e); ty = e.get("type")
                 if ty == "conversation.item.create" and (e.get("item") or {}).get("type") == "function_call_output":   # the OpenAI Realtime form of a tool result
-                    it = e["item"]; e = dict(type="tool_result", call_id=it.get("call_id"), output=it.get("output", "")); ty = "tool_result"
+                    it = e["item"]; e = dict(type="tool_result", call_id=it.get("call_id"), output=it.get("output", ""), **{k: it[k] for k in ("say", "speak") if k in it}); ty = "tool_result"
                     await se.send(type="conversation.item.created", item={"id": it.get("id") or "item_" + uuid.uuid4().hex[:12], "type": "function_call_output", "call_id": it.get("call_id"), "output": str(it.get("output", ""))})
                 if ty == "session.update":
                     x = e.get("session") or {}; eb = x.get("extra_body") or {}; se.lang = str(eb.get("language") or "en")[:2]; se.lang = se.lang if se.lang in ("en", "zh") else "en"
