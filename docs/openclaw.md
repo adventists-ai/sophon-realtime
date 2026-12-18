@@ -6,7 +6,7 @@ Tested with OpenClaw 2026.11.12 and the 32B Flash 4-bit build on a Mac Studio (M
 
 ## What you need
 
-- **Model:** the v1 32B build. The 4B builds don't call tools (see the README and #20), and without tool calls Talk has no agent behind it. v2 isn't covered here yet, neither its MLX build nor the GPU release.
+- **Model:** the v1 32B build. The 4B builds don't call tools (see the README and #20), and without tool calls Talk has no agent behind it. For v2 on a Mac, see [openclaw-v2.md](openclaw-v2.md).
 - **A Mac:** Apple silicon, macOS 14 or later, at least 32 GB of unified memory (36 GB or more recommended), and about 30 GB of free disk. The model uses about 24 to 26 GB while it is loaded, for as long as the gateway runs, not only during a call. Don't run it beside another large local model unless the memory adds up.
 - **OpenClaw:** a running OpenClaw gateway that can reach the Mac over the network (a LAN or a VPN such as Tailscale), and Talk working from OpenClaw's browser client (Control UI).
 - **Sophon code:** `main` at 174fb6b (10 Dec 2026) or later. It has the Mac tool calling, the Mac Live adapter and the Realtime-face fixes this page relies on.
