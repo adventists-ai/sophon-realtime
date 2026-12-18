@@ -208,6 +208,9 @@ BARGE_MIN_RMS = float(os.environ.get("SOPHON_LIVE_BARGE_RMS", "0.015"))
 UNDROP_QUIET_MS = int(os.environ.get("SOPHON_LIVE_UNDROP_QUIET_MS", "300"))
 # 11-30 回声识别：拿下发音频当参考，上行里判成她自己回声的帧衰减后再给停播判断 / ASR / 引擎（Claude，见 echo_gate.py）
 ECHO_GATE = os.environ.get("SOPHON_LIVE_ECHO_GATE", "0") == "1"
+# 12-18 全双工下的客户端打断：session.response.cancel 只停当前这段回复（等同用户开口打断），不动委派、不关闸。默认关：
+# 关着时全双工收到 cancel 仍是半双工那套（关闸直到下一次 commit）。
+DUPLEX_CANCEL = os.environ.get("SOPHON_LIVE_DUPLEX_CANCEL", "0") == "1"
 
 class LiveSession:
     def __init__(self, ws, args, asr, asr_lock):
@@ -236,7 +239,7 @@ class LiveSession:
         self.last_client_audio = 0.0
         self.tasks: list = []
         self.bi_rem = np.zeros(0, np.float32)          # barge-in VAD: 20 ms frame remainder
-        self.bi_noise = 0.003; self.bi_voiced = 0; self.bi_gap = 0
+        self.bi_noise = 0.003; self.bi_voiced = 0; self.bi_gap = 0; self.voiced_t = 0.0
         self.echo = EchoGate() if ECHO_GATE else None; self.echo_log_t = 0.0
         self.model = "gpt-live-1"
         self.last_text = ""
@@ -462,6 +465,11 @@ class LiveSession:
             await self.engine.commit()
         elif t == "session.input_audio.clear":      # 半双工扩展：这一段是噪声，丢掉
             await self.engine.clear_input()
+        elif t == "session.response.cancel" and DUPLEX_CANCEL and not getattr(self, "turn_mode", ""):
+            # 全双工：设备自己停掉当前这段回复（按键、触摸）。和用户开口打断一致：只丢这段回复剩下的声音，
+            # 已派出去的委派照常进行，之后的回复照常播；不关闸（全双工没有 commit 来开闸）。
+            self._drop_playback("client cancel (duplex)")
+            await self.engine.cancel()
         elif t == "session.response.cancel":        # 半双工扩展：客户端打断（manual 新一轮 / vad detecting）
             self._drop_playback("client cancel")
             # 引擎不认 cancel，还会把被打断的回复按"附和"接着说（BC resume）。半双工下引擎只该在 commit 之后开口，
@@ -723,6 +731,8 @@ class LiveSession:
                 self.bi_noise = 0.95 * self.bi_noise + 0.05 * r if r < self.bi_noise * 3 else self.bi_noise
                 self.bi_gap += 20
                 if self.bi_gap >= 120: self.bi_voiced = 0
+            if self.bi_voiced >= BARGE_MS:
+                self.voiced_t = time.monotonic()          # 用户最近一次说够 BARGE_MS 的时刻（客户端打断后放行新回复用）
             if self.bi_voiced >= BARGE_MS and self._playing():
                 self.bi_voiced = 0
                 self._drop_playback("barge-in (gateway VAD)")
@@ -739,7 +749,21 @@ class LiveSession:
             r["text"] = r["text"][: r["released"]]; r["done"] = True; r["dropped"] = True
             if why.startswith("barge-in (gateway VAD)"):
                 r["vad_drop"] = True; r["drop_t"] = time.monotonic()
+            elif why.startswith("client cancel (duplex)"):
+                r["client_drop"] = True; r["drop_t"] = time.monotonic()
         log.info("session %s %s: playback dropped", self.id, why)
+
+    def _may_resume(self, r: dict) -> bool:
+        """A dropped reply whose response id the engine keeps using: may its later audio play again?
+        - dropped by the gateway VAD (user spoke over it): once the user is quiet (the engine merged and answers under the same id);
+        - dropped by a full-duplex client cancel: only after the user has spoken since the cancel and is quiet again;
+          until then what arrives is the rest of the cancelled reply."""
+        quiet = self.bi_gap >= UNDROP_QUIET_MS
+        if r.get("vad_drop"):
+            return quiet and time.monotonic() - r.get("drop_t", 0) > 0.3
+        if r.get("client_drop"):
+            return quiet and self.voiced_t > r.get("drop_t", 0)
+        return False
 
     def _cut_user(self) -> asyncio.Task | None:
         """Close the user's segment (a reply or a delegation just started) and transcribe it."""
@@ -795,10 +819,10 @@ class LiveSession:
                     self.resp[rid] = {"text": lead, "released": 0, "audio_s": 0.0, "played_s": 0.0, "start_ms": None, "done": False, "asr": task}
                 r = self.resp[rid]
                 if r.get("dropped"):
-                    if not (r.get("vad_drop") and self.bi_gap >= UNDROP_QUIET_MS and time.monotonic() - r.get("drop_t", 0) > 0.3):
+                    if not self._may_resume(r):
                         continue
-                    r.update(dropped=False, vad_drop=False, done=bool(r.get("edone")))
-                    log.info("session %s reply %s resumes after gateway barge-in (user quiet)", self.id, rid)
+                    r.update(dropped=False, vad_drop=False, client_drop=False, done=bool(r.get("edone")))
+                    log.info("session %s reply %s resumes after a drop (user quiet)", self.id, rid)
                 if t == "audio":
                     x = resample(e["pcm"], e["sr"], self.rate)
                     r["audio_s"] += x.size / self.rate
