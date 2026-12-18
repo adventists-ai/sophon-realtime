@@ -284,6 +284,79 @@ class Load(V2Base):
             load_v2("/m", "en", "chelsie")
 
 
+def _wav(path, seconds, rate=16000):
+    import wave
+    with wave.open(path, "wb") as w:
+        w.setparams((1, 2, rate, 0, "NONE", "not compressed")); w.writeframes(b"\0\0" * int(seconds * rate))
+    return path
+
+
+class VoiceReference(V2Base):
+    """--mlx-voice as a recording to clone: checked before the model loads, and only ever set by whoever starts the gateway."""
+    def setUp(self):
+        super().setUp()
+        self.root = tempfile.TemporaryDirectory(); self.addCleanup(self.root.cleanup)
+        self.ref = _wav(os.path.join(self.root.name, "my voice.wav"), 6.0)
+        self.enc = os.path.join(self.root.name, mlx_v2_adapter.SPEAKER_ENCODER)
+        open(self.enc, "w").close()
+
+    def test_a_built_in_name_is_passed_on_untouched_and_nothing_is_checked(self):
+        os.remove(self.enc)
+        for name in ("chelsie", "serena", ""):
+            self.assertIsNone(mlx_v2_adapter.voice_reference(name, self.root.name, self.tmp.name))
+        load_v2(self.root.name, "en", "serena")
+        self.assertEqual(MlxEngine.brain.args, (self.root.name, "en", "serena"))
+
+    def test_a_recording_reaches_the_brain_as_its_real_path(self):
+        load_v2(self.root.name, "en", self.ref)
+        self.assertEqual(MlxEngine.brain.args, (self.root.name, "en", os.path.realpath(self.ref)))
+        self.assertTrue(MlxEngine.brain.warm)
+
+    def test_the_encoder_may_sit_in_the_engine_folder(self):
+        os.rename(self.enc, os.path.join(self.tmp.name, mlx_v2_adapter.SPEAKER_ENCODER))
+        self.assertEqual(mlx_v2_adapter.voice_reference(self.ref, self.root.name, self.tmp.name), os.path.realpath(self.ref))
+
+    def test_a_missing_recording_is_refused_before_the_model_loads(self):
+        before = MlxEngine.brain
+        for v in (os.path.join(self.root.name, "nobody.wav"), "nobody.wav", "voices/anna"):
+            with self.assertRaisesRegex(RuntimeError, "no such recording"):
+                load_v2(self.root.name, "en", v)
+        self.assertIs(MlxEngine.brain, before)
+
+    def test_refused_without_the_speaker_encoder(self):
+        os.remove(self.enc)
+        before = MlxEngine.brain
+        with self.assertRaisesRegex(RuntimeError, "speaker_encoder.safetensors"):
+            load_v2(self.root.name, "en", self.ref)
+        self.assertIs(MlxEngine.brain, before)
+
+    def test_refused_when_too_short_or_not_audio(self):
+        short = _wav(os.path.join(self.root.name, "short.wav"), 1.5)
+        with self.assertRaisesRegex(RuntimeError, "too short"):
+            load_v2(self.root.name, "en", short)
+        junk = os.path.join(self.root.name, "junk.wav")
+        with open(junk, "w") as f:
+            f.write("not audio")
+        with self.assertRaisesRegex(RuntimeError, "not a readable"):
+            load_v2(self.root.name, "en", junk)
+
+    def test_a_long_recording_loads_with_a_warning(self):
+        long = _wav(os.path.join(self.root.name, "long.wav"), 20.0)
+        with self.assertLogs("sophon_live.mlx", level="WARNING") as cm:
+            load_v2(self.root.name, "en", long)
+        self.assertTrue(any("first 12 s" in m for m in cm.output))
+        self.assertEqual(MlxEngine.brain.args[2], os.path.realpath(long))
+
+    async def test_a_clients_voice_never_reaches_the_engine(self):
+        load_v2(self.root.name, "en", "chelsie")
+        brain = MlxEngine.brain
+        a = MlxV2Adapter(); self.adapters.append(a)
+        await a.start(instructions="", voice=self.ref, lang="en", tools=[], history=[])   # what a session.update could carry
+        self.assertIs(MlxEngine.brain, brain)
+        self.assertEqual(brain.args, (self.root.name, "en", "chelsie"))
+        self.assertIs(a.sess.b, brain)
+
+
 class DefaultFolder(unittest.TestCase):
     def test_default_is_the_repository_mac_v2_with_the_changes(self):
         root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
