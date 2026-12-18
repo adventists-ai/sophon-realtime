@@ -311,17 +311,38 @@ def _live_session_class():
                 spoke["any"] = sp.any
                 spoke["lang"] = sp.lang or spoke["lang"]
 
+            early = {"done": False}                         # the line started while the call was being written
+
+            def on_call(q):
+                # ToolConfig.early_fill: the first token was <tool_call>; the line's language from the question's first words,
+                # else the conversation's. Only a line cached at load is played here (synthesis would stall the decode).
+                from tool_fill import FILL, fill_tag
+                if cancelled():
+                    return
+                lang = tts_lang_of(q, None) if q and q.strip() else None
+                tag = fill_tag(lang or spoke["lang"] or a.last_lang, getattr(self.b, "tts_lang", "english"))
+                pcm = MlxEngine.fills.get(tag)
+                if pcm is None:
+                    return
+                a._put({"t": "text", "delta": FILL[tag], "rid": cur["rid"]})
+                a._put({"t": "audio", "pcm": pcm, "sr": OUT_SR, "rid": cur["rid"]})
+                early.update(done=True, tag=tag)
+                TL["early_fill"] = time.monotonic()
+                log.info("mac engine v2: early line %s (question words %d)", tag, len((q or "").split()))
+
+            from tool_config import early_words
             try:
                 msgs, audio = self.b.tool_messages(self.history, (r["ukey"], r["user"]))
                 sp = speaker()
-                call, answer, _ = self.b.decide_stream(msgs, audio, cancelled, speech=sp, cautious=self.has_unanswered())
+                call, answer, _ = self.b.decide_stream(msgs, audio, cancelled, speech=sp, cautious=self.has_unanswered(),
+                                                       on_call=on_call if cfg.call_fill and early_words(cfg.early_fill) is not None else None)
                 heard(sp)
                 TL["decided"] = time.monotonic()
                 if call:
                     spoke["any"] = False
                     spoke["lang"] = call_lang(call, spoke["lang"])     # the turn's language: the user's words in the call
                     log.info("mac engine v2: function call %s", call["name"])
-                if call and cfg.call_fill and not cancelled():
+                if call and cfg.call_fill and not cancelled() and not early["done"]:     # never a second line
                     self._fill(spoke["lang"], cur["rid"], cancelled)
                 if call and not cancelled():
                     output = self._consult(call, cancelled, cur["rid"])

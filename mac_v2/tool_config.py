@@ -47,6 +47,12 @@ class ToolConfig:
     # its fixed lead-in; the response that carries it ends with the call (SOPHON_TOOL_FILL=1). It is in the turn's language
     # (tool_fill.call_lang), synthesized once per language when the engine loads and replayed from that cache. Off: nothing is
     # said before the answer to a call.
+    early_fill: str = "off"
+    # With call_fill: when the first decoded token is <tool_call>, the line starts while the call's arguments are still being
+    # written, instead of after the complete call (SOPHON_EARLY_FILL). "N": as soon as the first N words of the question argument
+    # show its language (N a positive integer); "first": at once, in the conversation's language; anything else, "off" (default),
+    # "0", "false", "no", "none", empty or a negative number included: after the complete call (early_words). Only a
+    # line cached at load is played early. A call that then does not parse is followed by the fixed fallback reply.
 
     # ---- result pass ----------------------------------------------------------------------------------------------------------------
     result_max_tokens: int = 240
@@ -113,7 +119,21 @@ ENV_FIELDS = (
     ("SOPHON_CALL_FORCE", "call_force", float),
     ("SOPHON_TOOL_DECIDER", "decider", str),
     ("SOPHON_TOOL_FILL", "call_fill", bool),
+    ("SOPHON_EARLY_FILL", "early_fill", str),
     ("SOPHON_FMT_SCHEMA", "format_with_schema", bool),
     ("SOPHON_TTS_FRAME_CAP", "tts_frame_cap", bool),
 )
 GUIDE_FILE_ENV = "SOPHON_TOOL_GUIDE_FILE"     # file whose text becomes ToolConfig.guide
+
+
+def early_words(value):
+    """ToolConfig.early_fill as the number of question words the early line waits for: 0 for "first", N for a positive integer,
+    None (off) for anything else ("off", "0", "false", "no", "none", "", a negative number, a word)."""
+    v = str(value).strip().lower()
+    if v == "first":
+        return 0
+    try:
+        n = int(v)
+    except ValueError:
+        return None
+    return n if n > 0 else None
