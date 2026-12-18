@@ -953,6 +953,7 @@ async def _sess_say(self, text, hist_add=True):
                 tts = None
                 if cut: break
                 said += seg
+            if cut: self.audio_end = min(self.audio_end, time.monotonic())   # a stopped say (client cancel, or the user spoke over it): the audio sent ahead is not played, so the next say / reply does not wait for it
             await self.send(type="response.output_audio.done", response_id=rid); await self.send(type="response.done", response={"id": rid, "status": "cancelled" if cut else "completed"})
             if hist_add and said:
                 r = self.reply
