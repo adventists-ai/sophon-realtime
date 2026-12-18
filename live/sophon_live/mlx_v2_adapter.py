@@ -19,7 +19,8 @@ Not available on v2 yet:
 - text while a reply is spoken, without tools: the reply's text is sent once, when it has been generated, and not for a cut
   reply (with tools it is sent as it is written).
 Carried over from MlxAdapter: the voice and the language are those the model was loaded with, and a history passed at the
-start is ignored."""
+start is ignored. The voice is a built-in name or, set by whoever starts the gateway (--mlx-voice), a reference recording
+the engine clones at load (voice_reference); a client's voice setting never reaches the engine."""
 from __future__ import annotations
 
 import asyncio
@@ -36,6 +37,9 @@ from sophon_live.mlx_adapter import TOOL_TIMEOUT_S, MlxAdapter, MlxEngine, _slot
 log = logging.getLogger("sophon_live.mlx")
 OUT_SR = 24000                               # the gateway's output rate; the v2 Session also counts in 24 kHz samples
 ONSET_CANCEL_S = 2.0                         # a tool turn that has said nothing for this long is cancelled when the user speaks again
+VOICE_EXT = (".wav", ".flac")                # --mlx-voice with one of these endings, or with a path separator, is a recording to clone
+VOICE_MIN_S, VOICE_MAX_S = 3.0, 12.0         # mac_v2/README.md: 3-12 s of one speaker (the engine reads the first 12 s)
+SPEAKER_ENCODER = "speaker_encoder.safetensors"
 
 
 def mac_v2_dir() -> str:
@@ -62,11 +66,48 @@ def _tool_modules(mac: str):
     return v2_tools.ToolBrainMixin, tool_config.ToolConfig
 
 
+def _recording_seconds(path: str) -> float:
+    import wave
+    try:
+        with wave.open(path, "rb") as w:
+            return w.getnframes() / float(w.getframerate())
+    except (wave.Error, EOFError):               # FLAC, float WAV: soundfile reads those (the engine needs it for cloning anyway)
+        import soundfile
+        return float(soundfile.info(path).duration)
+
+
+def voice_reference(voice: str, root: str, mac: str) -> str | None:
+    """None for a built-in voice name. For a reference recording to clone (a value with a path separator or ending in .wav or
+    .flac), its real path, after checking here what the engine would otherwise fail on late or not at all: the file exists
+    (the engine takes a missing file for a voice name), it is long enough, and the model folder or the engine folder has the
+    speaker encoder. The value comes from the command line of whoever starts the gateway, never from a client."""
+    v = voice or ""
+    if os.sep not in v and not v.lower().endswith(VOICE_EXT):
+        return None
+    path = os.path.realpath(os.path.expanduser(v))
+    if not os.path.isfile(path):
+        raise RuntimeError(f"--mlx-voice {voice}: no such recording (give a built-in voice name, or a {VOICE_MIN_S:g}-{VOICE_MAX_S:g} s WAV or FLAC of one speaker)")
+    if not any(os.path.isfile(os.path.join(d, SPEAKER_ENCODER)) for d in (root, mac)):
+        raise RuntimeError(f"cloning a voice needs {SPEAKER_ENCODER} in {root} (or in {mac}): it is in the current "
+                           "Sophon-Realtime-v2-29B-MLX package (mac_v2/README.md, \"Voice cloning\")")
+    try:
+        seconds = _recording_seconds(path)
+    except Exception as e:  # noqa: BLE001
+        raise RuntimeError(f"--mlx-voice {voice}: not a readable WAV or FLAC ({e})") from e
+    if seconds < VOICE_MIN_S:
+        raise RuntimeError(f"--mlx-voice {voice}: {seconds:.1f} s is too short to clone a voice from (at least {VOICE_MIN_S:g} s)")
+    if seconds > VOICE_MAX_S:
+        log.warning("mac engine v2: the voice recording is %.1f s long; the engine uses its first %g s", seconds, VOICE_MAX_S)
+    log.info("mac engine v2: cloning the voice of %s (%.1f s) for every conversation of this process", os.path.basename(path), min(seconds, VOICE_MAX_S))
+    return path
+
+
 def load_v2(root: str, lang: str, voice: str) -> None:
     """Load the v2 model into the shared slot, once per process, in place of MlxEngine.load. Refuses to start, with a message
     that says why, when the folder has no engine.py, when another engine module is already imported, or when the v2 engine
     lacks the two changes this adapter needs (settle() after each worker job, and a worker that ends on a stop job), as an older
-    copy such as the Hugging Face package's own engine.py does. The tool path's settings are read here, once."""
+    copy such as the Hugging Face package's own engine.py does. The tool path's settings are read here, once. `voice` is a
+    built-in name or a reference recording to clone (voice_reference)."""
     mac = mac_v2_dir()
     if not os.path.isfile(os.path.join(mac, "engine.py")):
         if os.environ.get("SOPHON_MAC_V2_DIR"):
@@ -80,6 +121,7 @@ def load_v2(root: str, lang: str, voice: str) -> None:
     if not hasattr(engine, "settle"):
         raise RuntimeError(f"the v2 engine in {mac} lacks settle() and the worker's stop job (an older copy, such as the Hugging Face "
                            "package's engine.py): unset SOPHON_MAC_V2_DIR to use mac_v2/ from a current checkout (mac_v2/README.md)")
+    voice = voice_reference(voice, root, mac) or voice   # before the 20 GB load: a bad recording fails in a second
     tools, fills = (_tool_modules(mac) if tools_on() else None), {}
     if tools is None:
         brain_cls, config = engine.Brain, None
@@ -269,17 +311,38 @@ def _live_session_class():
                 spoke["any"] = sp.any
                 spoke["lang"] = sp.lang or spoke["lang"]
 
+            early = {"done": False}                         # the line started while the call was being written
+
+            def on_call(q):
+                # ToolConfig.early_fill: the first token was <tool_call>; the line's language from the question's first words,
+                # else the conversation's. Only a line cached at load is played here (synthesis would stall the decode).
+                from tool_fill import FILL, fill_tag
+                if cancelled():
+                    return
+                lang = tts_lang_of(q, None) if q and q.strip() else None
+                tag = fill_tag(lang or spoke["lang"] or a.last_lang, getattr(self.b, "tts_lang", "english"))
+                pcm = MlxEngine.fills.get(tag)
+                if pcm is None:
+                    return
+                a._put({"t": "text", "delta": FILL[tag], "rid": cur["rid"]})
+                a._put({"t": "audio", "pcm": pcm, "sr": OUT_SR, "rid": cur["rid"]})
+                early.update(done=True, tag=tag)
+                TL["early_fill"] = time.monotonic()
+                log.info("mac engine v2: early line %s (question words %d)", tag, len((q or "").split()))
+
+            from tool_config import early_words
             try:
                 msgs, audio = self.b.tool_messages(self.history, (r["ukey"], r["user"]))
                 sp = speaker()
-                call, answer, _ = self.b.decide_stream(msgs, audio, cancelled, speech=sp, cautious=self.has_unanswered())
+                call, answer, _ = self.b.decide_stream(msgs, audio, cancelled, speech=sp, cautious=self.has_unanswered(),
+                                                       on_call=on_call if cfg.call_fill and early_words(cfg.early_fill) is not None else None)
                 heard(sp)
                 TL["decided"] = time.monotonic()
                 if call:
                     spoke["any"] = False
                     spoke["lang"] = call_lang(call, spoke["lang"])     # the turn's language: the user's words in the call
                     log.info("mac engine v2: function call %s", call["name"])
-                if call and cfg.call_fill and not cancelled():
+                if call and cfg.call_fill and not cancelled() and not early["done"]:     # never a second line
                     self._fill(spoke["lang"], cur["rid"], cancelled)
                 if call and not cancelled():
                     output = self._consult(call, cancelled, cur["rid"])
