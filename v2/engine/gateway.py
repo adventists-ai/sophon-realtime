@@ -1075,7 +1075,10 @@ async def realtime(req):
                     txt = str(e.get("text") or "").strip()[:600]
                     if txt: se.notes.append(txt); se.notes = se.notes[-3:]; await se.send(type="session.note.added", client_event_id=e.get("event_id"))
                 elif ty == "response.cancel":
+                    saying = bool(se.saying)
+                    if saying: se.say_gen += 1   # a say in progress (and the says queued behind it) stops too, as when the user speaks over it
                     if se.reply is not None and "task" in se.reply and not se.reply["task"].done(): se.stop_reply("cancel")
+                    elif saying: pass
                     else: await se.send(type="error", error={"type": "invalid_request_error", "code": "response_cancel_not_active", "message": "Cancellation failed: no active response found"})
                 elif ty == "session.close": break
                 elif ty in BENIGN_EV: pass   # OpenAI Realtime client housekeeping this gateway has no state for
