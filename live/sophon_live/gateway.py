@@ -1159,6 +1159,11 @@ def main() -> None:
     ap.add_argument("--mlx-lang", default=os.environ.get("SOPHON_LIVE_LANG", "en"), help="--engine mlx: the language the model is loaded for (zh or en)")
     ap.add_argument("--mlx-voice", default="chelsie",
                     help="--engine mlx: one of the built-in voices; with the v2 engine also a 3-12 s recording (WAV, FLAC) of the voice to clone")
+    ap.add_argument("--mlx-executor", default=os.environ.get("SOPHON_MLX_EXECUTOR", ""),
+                    help="--engine mlx, v2: also serve the engine's own model, with vision, as a computer-use executor (OpenAI "
+                         "chat completions with images); the directory made by mac_v2/make_executor_dir.py. Off unless given")
+    ap.add_argument("--mlx-executor-port", type=int, default=int(os.environ.get("SOPHON_MLX_EXECUTOR_PORT", "8782")),
+                    help="--mlx-executor: the port, on 127.0.0.1")
     args = ap.parse_args()
     os.environ["SOPHON_LIVE_ENGINE"] = args.engine_type   # make_adapter / the realtime face read the engine type from here
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -1167,6 +1172,9 @@ def main() -> None:
         if os.environ.get("SOPHON_MAC_VERSION", "1") == "2":       # the v2 engine in mac_v2/ (or SOPHON_MAC_V2_DIR)
             from .mlx_v2_adapter import load_v2
             load_v2(args.mlx_root, args.mlx_lang, args.mlx_voice)
+            if args.mlx_executor:
+                from . import mlx_executor
+                mlx_executor.start(MlxEngine.brain.lm, args.mlx_executor, args.mlx_executor_port)
         else:
             MlxEngine.load(args.mlx_root, args.mlx_lang, args.mlx_voice)
         os.environ.setdefault("SOPHON_LIVE_LANG", args.mlx_lang)
