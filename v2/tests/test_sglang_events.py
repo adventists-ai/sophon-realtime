@@ -19,6 +19,13 @@ f = _load()
 
 
 class SGLangEvents(unittest.TestCase):
+    def test_silent_tools_are_an_engine_option(self):
+        src = open(SRC, encoding="utf-8").read()
+        ns = {"E": lambda k, d: os.environ.get(k, d)}
+        exec(src[src.index("OPT_NUM = {"):src.index("LSTRIP = re.compile(")], ns)
+        o = ns["engine_opts"]({"silent_tools": ["computer_task", " ", 3], "direct_tools": ["stop_task"]})
+        self.assertEqual((o["silent_tools"], o["direct_tools"]), ({"computer_task"}, {"stop_task"}))
+
     def test_renamed_events(self):
         self.assertEqual(f({"type": "sglang.say", "event_id": "e", "text": "Sent."}), {"type": "session.say", "event_id": "e", "text": "Sent."})
         self.assertEqual(f({"type": "sglang.note", "text": "clicked"})["type"], "session.note")

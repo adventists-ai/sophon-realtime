@@ -263,7 +263,8 @@ SGLANG_TYPES = {"sglang.say": "session.say", "sglang.note": "session.note", "sgl
 def sglang_event(e):
     """An SGLang-Omni /v1/realtime client event in this engine's own form: sglang.say / sglang.note / sglang.input_image.append;
     session.sglang.engine / .voice (= extra_body.engine / .voice; extra_body wins); a function_call_output item's sglang.say / sglang.speak
-    (= tool_result say / speak). Other events are returned as they are."""
+    (= tool_result say / speak). session.sglang.engine.silent_tools: after a call of these tools nothing more is said (as speak=false).
+    Other events are returned as they are."""
     ty = e.get("type")
     if ty in SGLANG_TYPES: return dict(e, type=SGLANG_TYPES[ty])
     if ty == "session.update" and isinstance((e.get("session") or {}).get("sglang"), dict):
@@ -329,8 +330,9 @@ def engine_opts(eo, old=None):
         if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v: out[k] = min(hi, max(lo, float(v)))
     for k in OPT_BOOL:
         if isinstance(eo.get(k), bool): out[k] = eo[k]
-    dt_ = eo.get("direct_tools")
-    if isinstance(dt_, list): out["direct_tools"] = set(str(x).strip() for x in dt_[:16] if isinstance(x, str) and x.strip())
+    for k in ("direct_tools", "silent_tools"):   # silent_tools (12-19, SGLang-Omni form): nothing more is said after their call (as tool_result speak=false)
+        dt_ = eo.get(k)
+        if isinstance(dt_, list): out[k] = set(str(x).strip() for x in dt_[:16] if isinstance(x, str) and x.strip())
     return out
 # 12-18 (SGLive): plain chat straight to the thinker (text out; no thought budget, no speaker, no audio): one model call per agent step,
 # e.g. an executor that reads a screenshot and writes its actions. Asked for by model name (RAW_MODELS) or "raw": true.
@@ -499,7 +501,7 @@ async def thinker_tools(s, hist, a64, st):
                 st["base"] += f"{reas.strip()}\n[called {cl['name']}({json.dumps(cl['arguments'], ensure_ascii=False)}) -> {str(out)[:1500]}]\n"; reas = ""
                 if cl["name"] in st.get("direct_tools", DIRECT_TOOLS): direct = True
                 if cl["name"] in st.get("direct_tools", DIRECT_TOOLS) and cid in st.get("says", {}): st["say_direct"] = st["says"].pop(cid)
-                if cid in st.get("silent", ()): st["silent"].discard(cid); direct = "silent"
+                if cid in st.get("silent", ()) or cl["name"] in st.get("silent_tools", ()): st["silent"].discard(cid); direct = "silent"
             if handed and handed == len(calls[:2]): st["text"] = st["base"].strip(); break
             st["text"] = st["base"].strip(); msgs += tmsgs; st["tool_msgs"] += tmsgs
             if direct == "silent":
@@ -638,7 +640,7 @@ class Sess:
         if SPEAK_X: sysp = sysp + "\n\n" + SPEAK_X
         if self.notes: sysp = sysp + "\n\n" + "\n".join(self.notes[-3:])
         _TS[0] += 1; st = dict(text="", ntok=0, closed=False, done=False, cut=False, sid="t%d" % _TS[0], emit=((lambda e: self.send(**e)) if (getattr(self, "tev", False) or os.environ.get("THOUGHT_EVENTS") == "1" or self.tools) else None)); tk = None; said = r.get("resume_said", ""); info = dict(ev="reply", resumed=bool(r.get("resume_said"))); tts = None; rid = None; sent = 0.0
-        st.update(base="", calls=[], tool_msgs=[], pending=self.pending, open_calls=self.open_calls, silent=self.silent, says=self.says, reuse=self.call_reuse, emit_std=True, tools=self.tools or None, sysp=sysp, lang=self.lang, released=r["ev"], direct_tools=self.opt("direct_tools", DIRECT_TOOLS))
+        st.update(base="", calls=[], tool_msgs=[], pending=self.pending, open_calls=self.open_calls, silent=self.silent, says=self.says, reuse=self.call_reuse, emit_std=True, tools=self.tools or None, sysp=sysp, lang=self.lang, released=r["ev"], direct_tools=self.opt("direct_tools", DIRECT_TOOLS), silent_tools=self.opt("silent_tools", set()))
         tsrc = self.tsysp or self.sysp   # the thinker's own instructions (extra_body.think_instructions) if given, else the speaker's
         if THINK_PERSONA and tsrc: st["tsys"] = [{"role": "system", "content": tsrc + ("\n\n" + ABOUT_REF if ABOUT_REF else "")}]
         elif BARE_DEFAULT: st["tsys"] = []
@@ -1004,7 +1006,10 @@ async def realtime(req):
                     it = e["item"]; e = dict(type="tool_result", call_id=it.get("call_id"), output=it.get("output", ""), **{k: it[k] for k in ("say", "speak") if k in it}); ty = "tool_result"
                     await se.send(type="conversation.item.created", item={"id": it.get("id") or "item_" + uuid.uuid4().hex[:12], "type": "function_call_output", "call_id": it.get("call_id"), "output": str(it.get("output", ""))})
                 if ty == "session.update":
-                    x = e.get("session") or {}; eb = x.get("extra_body") or {}; se.lang = str(eb.get("language") or "en")[:2]; se.lang = se.lang if se.lang in ("en", "zh") else "en"
+                    x = e.get("session") or {}; eb = x.get("extra_body") or {}
+                    if "language" in eb or not getattr(se, "updated", False):   # 12-19: a later update without a language (new instructions only) keeps the session's
+                        se.lang = str(eb.get("language") or "en")[:2]; se.lang = se.lang if se.lang in ("en", "zh") else "en"
+                    se.updated = True
                     if "think_instructions" in eb: se.tsysp = eb.get("think_instructions") or None
                     if isinstance(eb.get("engine"), dict):   # 12-18: per-session engine options (engine_opts)
                         se.opts = engine_opts(eb["engine"], se.opts)
@@ -1087,7 +1092,7 @@ async def realtime(req):
                         elif e.get("call_id") in se.open_calls:   # 12-10 TOOLS_ASYNC: a handed-off call's result, whenever it comes
                             o = se.open_calls.pop(e.get("call_id")); txt = str(e.get("say") or e.get("output") or "").strip()[:2000]
                             LOG.write(json.dumps(dict(ev="tool_result_async", call_id=e.get("call_id"), name=o.get("name"), age=round(time.monotonic() - o.get("t", 0), 1), speak=e.get("speak", True), n=len(txt)), ensure_ascii=False) + "\n"); LOG.flush()
-                            if txt and e.get("speak") is not False: asyncio.create_task(se.say(txt))
+                            if txt and e.get("speak") is not False and o.get("name") not in se.opt("silent_tools", ()): asyncio.create_task(se.say(txt))
                         else: await se.send(type="error", error={"type": "invalid_request_error", "code": "unknown_call_id", "message": "no tool call is waiting for call_id %s (one result per call; a later result is not used)" % str(e.get("call_id"))[:60]})
                 elif ty in ("session.say", "response.say"):
                     txt = str(e.get("text") or "").strip()[:2000]
