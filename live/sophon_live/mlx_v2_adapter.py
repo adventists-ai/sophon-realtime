@@ -340,8 +340,11 @@ def _live_session_class():
                 heard(sp)
                 TL["decided"] = time.monotonic()
                 lead = bool(call) and spoke["any"]          # a spoken lead-in came before the call (ToolConfig.promise_call)
+                # decide_stream has already finished the lead-in (speech.end runs before the call is decoded), so nothing
+                # synthesizes it later: lead_audio False means the lead-in reached the client as text only, without a sample,
+                # and the cached line's audio below is the one holding line (never the line and then the lead-in)
                 lead_audio = lead and r["t_out"] is not None
-                lead_how = next((d.get("lead_in") for d in getattr(self.b, "timing_log", []) if d.get("lead_in")), None)
+                lead_how = next((d.get("lead_in") for d in reversed(getattr(self.b, "timing_log", [])) if d.get("lead_in")), None)   # this decision's entry (the log starts empty each turn)
                 if lead_how:
                     log.info("mac engine v2: lead-in %s, call %s, lead-in audible %s", lead_how, "taken" if call else "none",
                              lead_audio)
