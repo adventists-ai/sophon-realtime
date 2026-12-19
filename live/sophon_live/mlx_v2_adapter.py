@@ -248,9 +248,9 @@ def _live_session_class():
                 return super()._run_reply(r)
             return self._run_tool_reply(r)
 
-        def _fill(self, lang, rid, cancelled):
+        def _fill(self, lang, rid, cancelled, text=True):
             """The fill line in the turn's language, in the response of the call's reply: cached at load, else synthesized now
-            (and cached when usable)."""
+            (and cached when usable). text False: audio only (a spoken lead-in's text already stands in the response)."""
             from tool_fill import FILL, fill_tag, synth_fill
             a = self.adapter
             tag = fill_tag(lang, getattr(self.b, "tts_lang", "english"))
@@ -259,10 +259,11 @@ def _live_session_class():
                 pcm, _ = synth_fill(self.b, tag, cancelled, emit=lambda x: a._put({"t": "audio", "pcm": x, "sr": OUT_SR, "rid": rid}))
                 if pcm is not None:
                     MlxEngine.fills[tag] = pcm
-                if not cancelled():
+                if not cancelled() and text:
                     a._put({"t": "text", "delta": FILL[tag], "rid": rid})
             elif not cancelled():
-                a._put({"t": "text", "delta": FILL[tag], "rid": rid})
+                if text:
+                    a._put({"t": "text", "delta": FILL[tag], "rid": rid})
                 a._put({"t": "audio", "pcm": pcm, "sr": OUT_SR, "rid": rid})
 
         def _run_tool_reply(self, r):
@@ -338,12 +339,21 @@ def _live_session_class():
                                                        on_call=on_call if cfg.call_fill and early_words(cfg.early_fill) is not None else None)
                 heard(sp)
                 TL["decided"] = time.monotonic()
+                lead = bool(call) and spoke["any"]          # a spoken lead-in came before the call (ToolConfig.promise_call)
+                # decide_stream has already finished the lead-in (speech.end runs before the call is decoded), so nothing
+                # synthesizes it later: lead_audio False means the lead-in reached the client as text only, without a sample,
+                # and the cached line's audio below is the one holding line (never the line and then the lead-in)
+                lead_audio = lead and r["t_out"] is not None
+                lead_how = next((d.get("lead_in") for d in reversed(getattr(self.b, "timing_log", [])) if d.get("lead_in")), None)   # this decision's entry (the log starts empty each turn)
+                if lead_how:
+                    log.info("mac engine v2: lead-in %s, call %s, lead-in audible %s", lead_how, "taken" if call else "none",
+                             lead_audio)
                 if call:
                     spoke["any"] = False
                     spoke["lang"] = call_lang(call, spoke["lang"])     # the turn's language: the user's words in the call
                     log.info("mac engine v2: function call %s", call["name"])
-                if call and cfg.call_fill and not cancelled() and not early["done"]:     # never a second line
-                    self._fill(spoke["lang"], cur["rid"], cancelled)
+                if call and cfg.call_fill and not cancelled() and not early["done"] and not lead_audio:   # never a second line
+                    self._fill(spoke["lang"], cur["rid"], cancelled, text=not lead)   # an audible lead-in is the holding line
                 if call and not cancelled():
                     output = self._consult(call, cancelled, cur["rid"])
                     TL["result"] = time.monotonic()
