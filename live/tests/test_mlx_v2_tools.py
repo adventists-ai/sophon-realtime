@@ -52,6 +52,12 @@ class ToolBrain:
         self.cautious.append(cautious)
         self.on_call_given = getattr(self, "on_call_given", []) + [on_call is not None]
         d = self.decisions.pop(0) if self.decisions else ""
+        if isinstance(d, tuple):            # ("lead", words, call, audible): a lead-in spoken before the call (SOPHON_PROMISE_CALL=1)
+            _, words, call, audible = d
+            speech.on_text(words); speech.any = True
+            if audible:
+                speech._emit_clock(np.full(2400, 0.1, np.float32))
+            return dict(call, id="call_" + str(len(self.cautious))), "", True
         if isinstance(d, dict):
             d = dict(d)
             early, bad = d.pop("_early", None), d.pop("_bad", False)
@@ -378,6 +384,26 @@ class Fill(ToolBase):
             out = await self.events_until(a, "call_response_end")
         # no early line: only the late path's line (here without audio) comes, after the call was complete
         self.assertEqual([e["t"] for e in out], ["text", "tool_call", "call_response_end"])
+
+    async def test_an_audible_lead_in_is_the_line(self):
+        MlxEngine.tool_config = ToolConfig(call_fill=True, promise_call="1")
+        a = await self.started([("lead", "Let me check that for you.", self.call("When does the museum open?"), True)])
+        self.turn(a)
+        out = await self.events_until(a, "call_response_end")
+        self.assertEqual([e["t"] for e in out], ["text", "audio", "tool_call", "call_response_end"])
+        self.assertEqual(out[0]["delta"], "Let me check that for you.")
+        self.assertFalse(any(e.get("delta") == FILL["english"] for e in out))              # no second line
+        self.assertEqual(len({e["rid"] for e in out}), 1)
+
+    async def test_a_lead_in_not_yet_heard_gets_the_lines_audio_only(self):
+        MlxEngine.tool_config = ToolConfig(call_fill=True, promise_call="1")
+        a = await self.started([("lead", "Let me check that for you.", self.call("When does the museum open?"), False)])
+        self.turn(a)
+        out = await self.events_until(a, "call_response_end")
+        self.assertEqual([e["t"] for e in out], ["text", "audio", "tool_call", "call_response_end"])
+        self.assertEqual(out[0]["delta"], "Let me check that for you.")
+        self.assertIs(out[1]["pcm"], self.PCM)                                          # the cached line's audio, no text
+        self.assertFalse(any(e.get("delta") == FILL["english"] for e in out))
 
     async def test_the_timeout_reply_is_in_the_turns_language(self):
         a = await self.started([self.call("Wie spät ist es gerade in Tokio?")])

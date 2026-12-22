@@ -53,6 +53,12 @@ class ToolConfig:
     # show its language (N a positive integer); "first": at once, in the conversation's language; anything else, "off" (default),
     # "0", "false", "no", "none", empty or a negative number included: after the complete call (early_words). Only a
     # line cached at load is played early. A call that then does not parse is followed by the fixed fallback reply.
+    promise_call: str = "off"
+    # A call the model writes after a spoken lead-in is taken (SOPHON_PROMISE_CALL; v2_tools, lookup_promise). "1": when speech
+    # has started and the model then writes <tool_call>, and the words before it are a lead-in ("Let me check that for you.",
+    # lookup_promise.lead_in), the lead-in is spoken to its end and the call is taken instead of dropped. Nothing is ever forced:
+    # a reply without a call stays a reply. Not while a call of the conversation is unanswered. Any other value (default "off"):
+    # the first token decides, and words before a call end the turn without the call.
 
     # ---- result pass ----------------------------------------------------------------------------------------------------------------
     result_max_tokens: int = 240
@@ -120,6 +126,7 @@ ENV_FIELDS = (
     ("SOPHON_TOOL_DECIDER", "decider", str),
     ("SOPHON_TOOL_FILL", "call_fill", bool),
     ("SOPHON_EARLY_FILL", "early_fill", str),
+    ("SOPHON_PROMISE_CALL", "promise_call", str),
     ("SOPHON_FMT_SCHEMA", "format_with_schema", bool),
     ("SOPHON_TTS_FRAME_CAP", "tts_frame_cap", bool),
 )
@@ -137,3 +144,8 @@ def early_words(value):
     except ValueError:
         return None
     return n if n > 0 else None
+
+
+def promise_mode(value):
+    """ToolConfig.promise_call as "lead" ("1") or None (anything else: off)."""
+    return "lead" if str(value).strip() == "1" else None

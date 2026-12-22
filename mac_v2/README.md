@@ -141,8 +141,15 @@ words, `first` for at once in the conversation's language; anything else, `off` 
 the fixed fallback reply. `SOPHON_TOOL_DECIDER=thinker` lets the
 finished thought decide, as the GPU gateway does: the turn is decoded with thinking on, and after the thought the first token
 decides between a call and speech. On a Mac the thinker and the speaker share one GPU, so every turn, calls and ordinary replies
-alike, waits for the thought. Settings are read once at start (`tool_config.py`: `SOPHON_CALL_P`, `SOPHON_CALL_FORCE`,
-`SOPHON_TOOL_DECIDER`, `SOPHON_TOOL_FILL`, `SOPHON_EARLY_FILL`, `SOPHON_FMT_SCHEMA`, `SOPHON_TTS_FRAME_CAP`, `SOPHON_TOOL_GUIDE_FILE`).
+alike, waits for the thought. The first token decides a turn, so a reply that starts with words ("Let me check that for you.")
+and only then writes the call ends with those words and no call. With `SOPHON_PROMISE_CALL=1` such a call is taken when the words
+before it are a lead-in (a promise of a lookup, "Sure.", or a last clause that promises it after saying what the assistant cannot
+do; fixed phrases in English, German and Chinese, `lookup_promise.py`): the lead-in is spoken to its end and stands in for the
+`SOPHON_TOOL_FILL` line. Words that answer something (a digit, a clause with content, a hedge) are not a lead-in, and the call
+after them is dropped as before. Nothing is forced: a reply without a call stays a reply. Nothing changes while a call is
+unanswered. Any other value is off (the default). Settings are read once at start
+(`tool_config.py`: `SOPHON_CALL_P`, `SOPHON_CALL_FORCE`, `SOPHON_TOOL_DECIDER`, `SOPHON_TOOL_FILL`, `SOPHON_EARLY_FILL`, `SOPHON_PROMISE_CALL`,
+`SOPHON_FMT_SCHEMA`, `SOPHON_TTS_FRAME_CAP`, `SOPHON_TOOL_GUIDE_FILE`).
 
 Without tools, or with function calling off, it is conversation only: session instructions are not applied (the model keeps its system prompt), and each reply's
 text arrives once it has been generated. `SOPHON_LIVE_ASR` names the input
