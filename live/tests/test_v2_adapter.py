@@ -36,6 +36,7 @@ class V2AdapterTest(unittest.IsolatedAsyncioTestCase):
     async def test_tools_go_in_the_session_update(self):
         upd = [e for e in self.fake.got if e["type"] == "session.update"][0]["session"]
         self.assertEqual(upd["tools"], [TOOL]); self.assertEqual(upd["instructions"], "be brief"); self.assertEqual(upd["extra_body"]["language"], "en")
+        self.assertIs(upd["extra_body"]["engine"]["backchannel"], False)   # Live has no place for a sound that is not a reply
 
     async def test_a_tool_call_becomes_an_event_and_its_result_goes_back(self):
         await self.fake.ws.send(json.dumps({"type": "tool_call", "call_id": "c1", "name": "get_weather", "arguments": {"city": "Tokyo"}, "response_id": "r1"}))

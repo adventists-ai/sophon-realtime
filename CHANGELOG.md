@@ -4,7 +4,40 @@ One version number for each Sophon-Realtime family (v1: Tag, Flash, E2E; v2: 29B
 repository, the weights on Hugging Face / ModelScope (git tags with the same name, so `revision="v2.0.2"` pins a build) and the
 `sophon-realtime` package on PyPI. Each entry says which builds changed. Second digit: new features or new weights; third digit: fixes only.
 
-## Unreleased: v2 runtime
+## v2.1.0 (date set when it is tagged): the listener's sounds, and the unified runtime in the packages
+
+Code only: the weights are those of v2.0.3. Changed: this repository, and the runtime files of `Sophon-Realtime-v2-29B` and `-29B-4bit`.
+The MLX and GGUF packages have engines of their own and do not make the listener's sounds yet.
+
+- **The listener's sounds** (`BACKCHANNEL`). When you only pause between two sentences, the model makes a short sound it writes itself
+  ("Mm-hm", "Okay", "Oh no") instead of starting its reply; the reply waits 0.75–1.1 s and goes on from the sound. Off in the engine; the packages take
+  the setting from `v2/release.env`. With more than `BC_MAX_TALKING` (4) people talking at once it switches itself off.
+  Replayed game sessions (synthetic speech, one H100), off → on:
+
+  | sessions at once | replies that start while the user is still talking | first sound after an instruction | reply to an instruction | reply to a question |
+  |---|---|---|---|---|
+  | 1 (27 lines) | 12 → 3 | 0.60 → 0.63 s | 0.60 → 0.89 s | 0.90 → 0.43 s |
+  | 4 (107 lines) | 51 → 8 | 0.80 → 0.57 s | 0.80 → 1.00 s | 0.68 → 0.72 s |
+
+  Big Bench Audio, 400 questions, rule-based scoring with every disagreement read by hand: 390 right with the sounds, 390 without.
+  Each sound is a response of its own with `metadata: {"backchannel": true}`; a client that counts or transcribes replies should skip those. A session turns
+  them off with `extra_body: {"engine": {"backchannel": false}}`. The Live gateway does so for its sessions.
+- **The packages run the same runtime as this repository.** `gateway.py` in the packages now starts `v2/engine/gateway.py` with the settings in `v2/release.env`
+  (an environment variable that is already set wins); until now they shipped a gateway of 2026-12-09. `live/` is this repository's Live gateway, renamed from
+  `sophon_live_v2` to `sophon_live`. `v2/package/build.py` puts the files into a package.
+  Settings that differ from the v2.0.3 packages: `VAD_K` 3.5 → 4, `FILL_HIST=0`, `FILL_ONCE=1`, `META_CUT=1`.
+- **`TOOL_FIRST=1`** (new switch, off in the engine, on in the packages): with tools declared the engine says nothing until the model has decided, as the packages did before.
+  Without it, Live sessions with a character prompt refused lookups ("I can't check live weather") and did not say the result. 10 Live cases (7 lookups, 3 chats): all 7 results are said.
+- **24 GB cards: the speech model starts again.** `serve.sh` wrote 0.083317 instead of 0.1417 as the memory share of the speech model's first stage on a 24 GB card with the
+  4-bit defaults (reported with the fix by LuckyStep on Hugging Face).
+- **Session options and plain chat** (#62): `extra_body.engine` sets `long_hold`, `twait`, `fallback`, `vad_k`, `direct_tools`, `fill_once`, `fill_hist`, `meta_cut` and
+  `dedupe` for one session; `/v1/chat/completions` with `"raw": true` talks straight to the thinker.
+- **Stopping** (#67, #70): `response.cancel` also stops a `session.say`, and a stopped say no longer holds back the next one.
+- **Tool-call text is never read aloud** (#61).
+- **SGLang-Omni's `/v1/realtime` events are taken too** (#74), so one client runs on both servers.
+- **Live**: noise suppression per session (`audio.input.noise_reduction`, #69).
+- **Mac (`mac_v2/`, this repository)**: function calling (`SOPHON_MAC_V2_TOOLS=1`, #54), the engine as its own computer-use executor (`--mlx-executor`, #65), a recording as `--mlx-voice`
+  clones that voice (#68), fade-in (#60, #72), an early filler (`SOPHON_EARLY_FILL`, #64) and calls after a spoken lead-in (`SOPHON_PROMISE_CALL`, #71); the switches are off by default.
 
 - **Fade-in at the start of every synthesis** (`FADE_MS`, default 20 ms; `0` turns it off). The v2.0.3 talker often starts a clip with a
   click (GPU retest of the 40 sentences from #36, 3 runs: clicks 0 → 10 of 120 with the default voice, 17 → 23 with a cloned voice). A 20 ms
