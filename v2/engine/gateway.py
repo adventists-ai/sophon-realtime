@@ -46,7 +46,7 @@ from aiohttp import web
 import sys as _sys
 _sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from core.turn import TurnConfig, TurnPolicy   # turn-taking state machine (v2/core/turn.py); parameters read from the same environment variables
-from core import backchannel as BC   # the listener's sounds (BACKCHANNEL=1, or per session extra_body.engine.backchannel)
+from core import backchannel as BC   # the listener's sounds (BACKCHANNEL=1, or with BC_SESSION_OPT=1 per session: extra_body.engine.backchannel)
 TCFG = TurnConfig.from_env()
 E = os.environ.get
 OAI_EVENTS = os.environ.get("OAI_EVENTS", "0") == "1"   # also send item ids + audio transcript events to sessions without session.type="realtime"
@@ -324,6 +324,7 @@ DIRECT_TOOLS = set(x.strip() for x in E("DIRECT_TOOLS", "delegate").split(",") i
 # session.update {session: {extra_body: {engine: {...}}}}; a key that is not given keeps the process setting (the env var), out-of-range values are clamped.
 OPT_NUM = {"long_hold": (0.0, 2.0), "twait": (0.3, 90.0), "fallback": (0.5, 4.0), "vad_k": (1.5, 8.0)}
 OPT_BOOL = ("fill_once", "fill_hist", "meta_cut", "dedupe", "backchannel")
+BC_SESSION_OPT = E("BC_SESSION_OPT", "0") == "1"   # 1 = a session may set "backchannel" itself; 0 = its option is ignored and BACKCHANNEL decides for every session
 def engine_opts(eo, old=None):
     """eo: the client's extra_body.engine dict. Returns the session's option dict (old updated); unknown keys and bad values are ignored."""
     out = dict(old or {})
@@ -332,7 +333,7 @@ def engine_opts(eo, old=None):
         v = eo.get(k)
         if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v: out[k] = min(hi, max(lo, float(v)))
     for k in OPT_BOOL:
-        if isinstance(eo.get(k), bool): out[k] = eo[k]
+        if isinstance(eo.get(k), bool) and (k != "backchannel" or BC_SESSION_OPT): out[k] = eo[k]
     for k in ("direct_tools", "silent_tools"):   # silent_tools (12-19, SGLang-Omni form): nothing more is said after their call (as tool_result speak=false)
         dt_ = eo.get(k)
         if isinstance(dt_, list): out[k] = set(str(x).strip() for x in dt_[:16] if isinstance(x, str) and x.strip())
@@ -681,9 +682,10 @@ class Sess:
             if r is not None and not r.get("released"): r["heard"] = " ".join(self.tp.heard)
             info.update(word=word, t_sound=round(time.monotonic() - t, 3)); self.nresp += 1; rid = f"bc_{id(self) % 100000}_{self.nresp}"
             pcm = (np.clip(x * BC_GAIN, -1, 1) * 32767).astype("<i2").tobytes(); self.audio_end = max(time.monotonic(), self.audio_end) + len(pcm) / 48000
-            await self.send(type="response.created", response={"id": rid, "status": "in_progress"}); await self.send(type="response.output_text.delta", response_id=rid, delta=word)
+            mark = {"id": rid, "metadata": {"backchannel": True}}   # a client that counts replies can tell this is not one
+            await self.send(type="response.created", response={**mark, "status": "in_progress"}); await self.send(type="response.output_text.delta", response_id=rid, delta=word)
             await self.send(type="response.output_audio.delta", response_id=rid, delta=base64.b64encode(fade_in(pcm)).decode())
-            await self.send(type="response.output_audio.done", response_id=rid); await self.send(type="response.done", response={"id": rid, "status": "completed"})
+            await self.send(type="response.output_audio.done", response_id=rid); await self.send(type="response.done", response={**mark, "status": "completed"})
         except Exception as e:
             info["err"] = repr(e)[:200]
             if not kind: await self.do(self.tp.listened(None, gen))   # back to the turn question
@@ -728,6 +730,7 @@ class Sess:
             box = dict(key=None, text="", pt=None, last=0.0, fed=0.0, keys=[], nseg=0)
             async def ready():
                 """BACKCHANNEL: waits for the turn. False when a sound was heard after this clause was written: it is written again, going on from that sound"""
+                if not self.tp.c.backchannel: return True   # nothing to wait for here: start() waits for the turn itself
                 while not r["ev"].is_set() and r.get("heard") == box["heard"]: await asyncio.sleep(0.01)
                 return r.get("heard") == box["heard"]
             def lead_in(said_):

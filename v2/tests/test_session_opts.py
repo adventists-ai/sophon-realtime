@@ -27,8 +27,7 @@ class EngineOpts(unittest.TestCase):
 
     def test_values_and_clamps(self):
         o = self.f({"long_hold": 0, "twait": 1.2, "fallback": 0.1, "vad_k": 99, "direct_tools": ["answer_confirmation", "stop_task", 3, " "],
-                    "fill_once": True, "dedupe": False, "backchannel": True})
-        self.assertIs(o["backchannel"], True)
+                    "fill_once": True, "dedupe": False})
         self.assertEqual(o["long_hold"], 0.0)
         self.assertEqual(o["twait"], 1.2)
         self.assertEqual(o["fallback"], 0.5)
@@ -40,6 +39,17 @@ class EngineOpts(unittest.TestCase):
     def test_bad_values_ignored(self):
         o = self.f({"long_hold": "0", "twait": True, "fallback": float("nan"), "meta_cut": 1, "direct_tools": "x", "unknown": 5})
         self.assertEqual(o, {})
+
+    def test_backchannel_only_where_the_operator_allows_it(self):
+        self.assertFalse(NS["BC_SESSION_OPT"])
+        self.assertEqual(self.f({"backchannel": True}), {})
+        old = os.environ.get("BC_SESSION_OPT"); os.environ["BC_SESSION_OPT"] = "1"
+        try: f = _load()["engine_opts"]
+        finally:
+            if old is None: del os.environ["BC_SESSION_OPT"]
+            else: os.environ["BC_SESSION_OPT"] = old
+        self.assertEqual(f({"backchannel": True}), {"backchannel": True})
+        self.assertEqual(f({"backchannel": False}), {"backchannel": False})
 
     def test_update_merges(self):
         o = self.f({"twait": 2}, {"long_hold": 0.0})
