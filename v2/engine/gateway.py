@@ -319,6 +319,11 @@ TOOL_ROUNDS, TOOL_WAIT, TBUD, TWAIT = int(E("TOOL_ROUNDS", "4")), float(E("TOOL_
 # The result comes back as a session event at any time (before, during or after the reply, or after the user spoke again) and is said then.
 # Before: the thought awaited the result inside its coroutine, so when the user spoke and the thought was cancelled, a result arriving later was dropped.
 TOOLS_ASYNC = E("TOOLS_ASYNC", "0") == "1"
+def drop_used_calls(reuse, st, completed=False):
+    """A call is reused only by the reply that replaces a cut one. Its answer is spent once the reply that has it was said to the end (completed=True),
+    or once another reply makes a different call (the world has moved on: "close the hatch", "open it", "close the hatch" is three actions)."""
+    for k, v in list(reuse.items()):
+        if v[1].done() and (v[0] in {c["call_id"] for c in st["calls"]} if completed else v[3] is not st): del reuse[k]
 CALL_REUSE_S = float(E("CALL_REUSE_S", "30"))   # a call (same tool, same arguments) still waiting from a reply the user cut is reused by the next reply
 DIRECT_TOOLS = set(x.strip() for x in E("DIRECT_TOOLS", "delegate").split(",") if x.strip())
 # 12-18 (SGLive): engine options per session, so one deployment serves clients that need different turn-taking / tool settings.
@@ -486,8 +491,9 @@ async def thinker_tools(s, hist, a64, st):
                 if prev is not None and (prev[1].done() or prev[0] in st["pending"]) and time.monotonic() - prev[2] < CALL_REUSE_S:   # still waiting, or answered after the cut
                     cid, fut = prev[0], prev[1]; reused = True
                 else:
+                    drop_used_calls(st["reuse"], st)
                     cid = "call_" + os.urandom(6).hex(); fut = asyncio.get_running_loop().create_future()
-                    if not (TOOLS_ASYNC and cl["name"] in st.get("direct_tools", DIRECT_TOOLS)): st["pending"][cid] = fut; st["reuse"][key] = (cid, fut, time.monotonic())
+                    if not (TOOLS_ASYNC and cl["name"] in st.get("direct_tools", DIRECT_TOOLS)): st["pending"][cid] = fut; st["reuse"][key] = (cid, fut, time.monotonic(), st)
                     else: st["open_calls"][cid] = dict(cl, t=time.monotonic())
                 if st.get("announce") is not None and not st["announce"].is_set():   # TOOL_FIRST: the line is said, and its response open, before the call goes out in it
                     st["calling"] = True
@@ -991,6 +997,7 @@ class Sess:
                     continue
                 if eos or len(said) > 2500: break
             await seg_close(); info["nseg"] = box["nseg"]
+            drop_used_calls(self.call_reuse, st, completed=True)
             info.update(status="completed", nend=nend, fill=fill, clauses=ncl, thought_tokens=st["ntok"], seen_last=seen, cut=st["cut"], speech_s=round(sent, 2))
             if st.get("t_done"): info["t_thought_done"] = round(st["t_done"] - r["t_rel"], 2)
             if rid: await self.send(type="response.output_audio.done", response_id=rid); await self.send(type="response.done", response={"id": rid, "status": "completed"})

@@ -34,6 +34,8 @@ The MLX and GGUF packages have engines of their own and do not make the listener
   `dedupe` for one session; `/v1/chat/completions` with `"raw": true` talks straight to the thinker.
 - **Stopping** (#67, #70): `response.cancel` also stops a `session.say`, and a stopped say no longer holds back the next one.
 - **Tool-call text is never read aloud** (#61).
+- **The same command given twice is done twice.** A tool call with the same arguments as one from the last 30 s was answered with the old result and never sent ("feed it", later "feed it" again: "Done." and nothing happened). Now a result is
+  reused only by the reply that replaces an interrupted one. In v2.0.1–v2.0.3 too.
 - **SGLang-Omni's `/v1/realtime` events are taken too** (#74), so one client runs on both servers. Such a client gets each sentence as one text event (SGLive showed it twice).
 - **Live**: noise suppression per session (`audio.input.noise_reduction`, #69).
 - **Mac (`mac_v2/`, this repository)**: function calling (`SOPHON_MAC_V2_TOOLS=1`, #54), the engine as its own computer-use executor (`--mlx-executor`, #65), a recording as `--mlx-voice`
