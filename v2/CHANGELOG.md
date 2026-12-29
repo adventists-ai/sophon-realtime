@@ -7,6 +7,8 @@
 - Protocol: a bad event gets an error event and the session stays open; `response.cancel` with nothing active and a
   `tool_result` for an unknown call answer with errors.
 - Client tools with progress results (`final=false`), verbatim `session.say`, `session.note` (from the harness backend).
+- Listener's sounds (`BACKCHANNEL=1`, off by default): short acknowledgments the model writes itself at a pause; the formal reply
+  waits a moment longer and goes on from them, so it no longer talks over a user who only paused between two sentences.
 - New switches, off by default: `SIDE_GATE` (+ `TURN_QV=3`), `META_CUT`, `PAD_MAX`.
 - Tool sessions: the speaker's copies of a tool call (`<tool_call>`/`<function=…>` markup, `name(arg=…)`, `[called …`) are cut
   inside `clause()`, before they reach the talker. With character streaming they were read aloud as seconds of noise that no
