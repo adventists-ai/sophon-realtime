@@ -1,6 +1,6 @@
 # v2 runtime changelog
 
-## unreleased (v2-unify)
+## v2.1.0 and before (v2-unify)
 - One engine for every v2 deployment: the online gateway (v2gw-1.0.1), the Live / harness backend (v2h-0.1.4) and the open
   package's gateway are merged into `engine/gateway.py`; turn-taking moved to `core/turn.py` with every decision unchanged
   (equivalence: 800 synthetic sessions, 0 differences).

@@ -35,11 +35,12 @@ Reply: the thinker streams its thought while the speaker writes clause by clause
 
 Environment (defaults in brackets): LLM [http://127.0.0.1:8001] LLM_MODEL [sophon-thinker] TTS [ws://127.0.0.1:8002/v1/audio/speech/stream] VOICE [chelsie] PORT [8000]
   SYSF [prompts/system_en.txt] SYS_ZH (text) LOG (jsonl path; unset = no log) TH [2 = think on every turn; <=1 = ask the model first, think when P(no thinking) < TH]
-  BUDGET [1600] LEAD [1.2] SPEC_AT [0.2] HOLDC [1] HOLD_MAX [3] ENDW [1] END_MAX [8] MERGE_S [8] FALLBACK [2.0]
+  BUDGET [1600] LEAD [1.2] SPEC_AT [0.2] HOLDC [1] HOLD_MAX [3] ENDW [1] END_MAX [8] MERGE_S [8] FALLBACK [1.4]
   TURN_MODEL [unset = LLM_MODEL]  (optional: a LoRA used for the turn question only)
   SPEAK_MODEL [unset = LLM_MODEL] TAGS [0]  (optional: a speaker-only LoRA that writes sound tags; with TAGS=1 the tags reach the talker, use prompts/system_en_tags.txt)
   VG [1] VGN [1]  (before the thought is done, a clause that opens with a bare verdict word, or states a number, is held like the conclusion)
-  TURN_CHECKS [0.2,0.35,0.5,0.8,1.3,2.0] TURN_THRS [0.7,0.6,0.5,0.35,0.25,0.15] TURN_QLANG [zh]"""
+  TURN_CHECKS [0.2,0.35,0.5,0.8,1.3,2.0] TURN_THRS [0.8,0.7,0.55,0.4,0.3,0.2] TURN_QLANG [auto]
+  The packages on Hugging Face / ModelScope start this file with the settings in ../release.env, the ones the release is benchmarked with."""
 import asyncio, aiohttp, base64, copy, hashlib, io, json, math, os, random, re, sys, time, uuid, wave
 import numpy as np
 from aiohttp import web
@@ -77,7 +78,7 @@ CHECKS = [float(x) for x in E("TURN_CHECKS", "0.2,0.35,0.5,0.8,1.3,2.0").split("
 HOLDC, HOLD_MAX = E("HOLDC", "1") == "1", float(E("HOLD_MAX", 3.0)); FILL = {"en": [" Let me", " Hold on, let me"], "zh": [" 让我", " 等一下，我"]}; CONC = re.compile(r"answer is|答案是", re.I); VG = E("VG", "1") == "1"; VGN = E("VGN", "1") == "1"; NUMW = re.compile(r"\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\b|[一二三四五六七八九十两]个", re.I); VERD = re.compile(r"^\W*(yes|no|valid|invalid|true|false|是的|不是|对|不对)\b\W", re.I); ENDW, END_MAX = E("ENDW", "1") == "1", float(E("END_MAX", 8.0))
 VG2 = E("VG2", "1") == "1"
 if VG2: VERD = re.compile(VERD.pattern + r"|\b(is|are|was|were)\s+(not\s+)?(deductively\s+|logically\s+)?(valid|invalid)\b|\b(does|do)\s*(n.t|not)\s+(logically\s+)?follow\b|\bnot\s+valid\b|不成立|是成立", re.I)   # rel8: a validity verdict anywhere in a sentence is held while the thought is incomplete, not only at its start
-GW_VERSION = "v2.0.4-dev"   # set to the release tag when a runtime version is tagged (v2.0.1 shipped with the dev name by mistake)   # sophon-realtime v2 (unified engine); logged with every reply
+GW_VERSION = "v2.1.0"   # set to the release tag when a runtime version is tagged (v2.0.1 shipped with the dev name by mistake)   # sophon-realtime v2 (unified engine); logged with every reply
 FALLBACK = float(E("FALLBACK", 1.4)); MERGE_S = float(E("MERGE_S", 8.0)); SPEC_AT, SPEC_MIN = float(E("SPEC_AT", 0.2)), 0.3; SPEC_SHORT = float(E("SPEC_SHORT", 0.05))   # rel9: short turns (< LONG_S s of speech) are prepared after SPEC_SHORT s of silence (fast everyday replies); long turns after SPEC_AT s, so the end of a long question is not cut from what the model reasons about
 # 12-09 (训练线, BK: v2 回到 v1 外壳灰度): the v1 duplex plugin's VAD constants and premature-reply merge rule; defaults = unchanged behaviour
 VAD_MIN, VAD_K, ONSET_FR = float(E("VAD_MIN", "0.012")), float(E("VAD_K", "3.5")), int(E("ONSET_FR", "5"))
@@ -324,7 +325,7 @@ DIRECT_TOOLS = set(x.strip() for x in E("DIRECT_TOOLS", "delegate").split(",") i
 # session.update {session: {extra_body: {engine: {...}}}}; a key that is not given keeps the process setting (the env var), out-of-range values are clamped.
 OPT_NUM = {"long_hold": (0.0, 2.0), "twait": (0.3, 90.0), "fallback": (0.5, 4.0), "vad_k": (1.5, 8.0)}
 OPT_BOOL = ("fill_once", "fill_hist", "meta_cut", "dedupe", "backchannel")
-BC_SESSION_OPT = E("BC_SESSION_OPT", "0") == "1"   # 1 = a session may set "backchannel" itself; 0 = its option is ignored and BACKCHANNEL decides for every session
+BC_SESSION_OPT = E("BC_SESSION_OPT", "0") == "1"   # 1 = a session may set "backchannel" itself; 0 = BACKCHANNEL decides, and a session may only turn the sounds off
 def engine_opts(eo, old=None):
     """eo: the client's extra_body.engine dict. Returns the session's option dict (old updated); unknown keys and bad values are ignored."""
     out = dict(old or {})
@@ -333,7 +334,7 @@ def engine_opts(eo, old=None):
         v = eo.get(k)
         if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v: out[k] = min(hi, max(lo, float(v)))
     for k in OPT_BOOL:
-        if isinstance(eo.get(k), bool) and (k != "backchannel" or BC_SESSION_OPT): out[k] = eo[k]
+        if isinstance(eo.get(k), bool) and (k != "backchannel" or BC_SESSION_OPT or eo[k] is False): out[k] = eo[k]
     for k in ("direct_tools", "silent_tools"):   # silent_tools (12-19, SGLang-Omni form): nothing more is said after their call (as tool_result speak=false)
         dt_ = eo.get(k)
         if isinstance(dt_, list): out[k] = set(str(x).strip() for x in dt_[:16] if isinstance(x, str) and x.strip())
@@ -356,6 +357,8 @@ def raw_body(body, lm):
 LSTRIP = re.compile(r"^[\s。，、,.!！?？;；:：…]+")
 TQUIET = float(E("TQUIET", "0.3"))   # tool mode: no tool call by the time the opening clause has played + TQUIET s -> go on speaking (-1: always wait for the thought, as v2gw_t5)
 PROG_SAY_S = float(E("PROG_SAY_S", "8")); SAY_TAIL = float(E("SAY_TAIL", "1.2")); PAD_MAX = float(E("PAD_MAX", "0"))   # unified engine: default 0 = v2gw-1.0.1 behaviour; v2h deployments set PAD_MAX=0.8   # tool mode: after this many seconds of silence while waiting for a result, say one short "still working" line (0 = never)
+TOOL_FIRST = E("TOOL_FIRST", "0") == "1"   # 1 = with tools declared nothing is said until the thinker has decided; a call is announced with one fixed line (TFILL) and the answer goes on from the result (the packages up to v2.0.3 worked this way). 0 = the speaker opens the reply while the thinker decides
+TFILL = {"en": E("TOOL_FILL_EN", "Let me check."), "zh": E("TOOL_FILL_ZH", "我查一下。")}   # "" = no line
 PROG_SAY = {"zh": E("PROG_SAY_ZH", "稍等一下，我这边还在处理。"), "en": E("PROG_SAY_EN", "Just a moment, I'm still on it.")}
 TGUIDE = {"zh": ("\n\n【本次运行方式】开场的那句过渡语（“好嘞”“我查一下”之类）由语音模块替你说，你不用写、也不用考虑要不要先说。"
                  "你只需判断：用户要的事需要后端或设备（查实时信息、控制设备、调用功能）就立刻调用工具，参数用用户原话；闲聊、常识直接回答。不要反复斟酌规则。"),
@@ -486,6 +489,10 @@ async def thinker_tools(s, hist, a64, st):
                     cid = "call_" + os.urandom(6).hex(); fut = asyncio.get_running_loop().create_future()
                     if not (TOOLS_ASYNC and cl["name"] in st.get("direct_tools", DIRECT_TOOLS)): st["pending"][cid] = fut; st["reuse"][key] = (cid, fut, time.monotonic())
                     else: st["open_calls"][cid] = dict(cl, t=time.monotonic())
+                if st.get("announce") is not None and not st["announce"].is_set():   # TOOL_FIRST: the line is said, and its response open, before the call goes out in it
+                    st["calling"] = True
+                    try: await asyncio.wait_for(st["announce"].wait(), 5)
+                    except asyncio.TimeoutError: st["announce"].set()
                 st["calls"].append(dict(call_id=cid, **cl))
                 if not reused:
                     if st.get("emit_std"):   # OpenAI Realtime clients (LiveKit, Pipecat, the openai SDK) read the call from these events
@@ -714,7 +721,7 @@ class Sess:
         if SPEAK_X: sysp = sysp + "\n\n" + SPEAK_X
         if self.notes: sysp = sysp + "\n\n" + "\n".join(self.notes[-3:])
         _TS[0] += 1; st = dict(text="", ntok=0, closed=False, done=False, cut=False, sid="t%d" % _TS[0], emit=((lambda e: self.send(**e)) if (getattr(self, "tev", False) or os.environ.get("THOUGHT_EVENTS") == "1" or self.tools) else None)); tk = None; said = r.get("resume_said", ""); info = dict(ev="reply", resumed=bool(r.get("resume_said"))); tts = None; rid = None; sent = 0.0
-        st.update(base="", calls=[], tool_msgs=[], pending=self.pending, open_calls=self.open_calls, silent=self.silent, says=self.says, reuse=self.call_reuse, emit_std=True, tools=self.tools or None, sysp=sysp, lang=self.lang, released=r["ev"], direct_tools=self.opt("direct_tools", DIRECT_TOOLS), silent_tools=self.opt("silent_tools", set()))
+        st.update(announce=asyncio.Event() if TOOL_FIRST and self.tools else None, base="", calls=[], tool_msgs=[], pending=self.pending, open_calls=self.open_calls, silent=self.silent, says=self.says, reuse=self.call_reuse, emit_std=True, tools=self.tools or None, sysp=sysp, lang=self.lang, released=r["ev"], direct_tools=self.opt("direct_tools", DIRECT_TOOLS), silent_tools=self.opt("silent_tools", set()))
         tsrc = self.tsysp or self.sysp   # the thinker's own instructions (extra_body.think_instructions) if given, else the speaker's
         if THINK_PERSONA and tsrc: st["tsys"] = [{"role": "system", "content": tsrc + ("\n\n" + ABOUT_REF if ABOUT_REF else "")}]
         elif BARE_DEFAULT: st["tsys"] = []
@@ -854,6 +861,13 @@ class Sess:
             for i in range(80):
                 spoke = False; box["heard"] = r.get("heard")
                 while self.saying: await asyncio.sleep(0.03)   # a say (device cue) is playing: wait for it
+                if st.get("announce") is not None and lvl == 1 and not started and not said and "tool_first" not in info:
+                    while not tdone() and not st.get("calling"): await asyncio.sleep(0.03)
+                    info["tool_first"] = bool(st.get("calling")); fl = TFILL.get(self.lang, TFILL["en"])
+                    if st.get("calling") and fl:
+                        sp_ = "" if self.lang == "zh" else " "; await start(); said += fl + sp_; r["said"] = said; ncl += 1; await self.send(type="response.output_text.delta", response_id=rid, delta=fl + sp_); await u_set(fl, True)
+                    st["announce"].set()
+                    while st.get("calling") and not tdone() and not (st["calls"] and fl): await asyncio.sleep(0.03)   # no line: quiet until the result
                 if self.tools and lvl == 1 and started and not tdone() and (st["calls"] or TQUIET < 0 or (not tw1 and said.rstrip()[-1:] in "，。！？；：…,.!?;:")):
                     tw1 = True   # the decision wait after the opening happens once, at the end of a phrase (the first clause can stop mid-phrase: "我查一下北京明天的天气|情况")
                     # tool mode: after the opening clause the speaker waits for the thinker's tool decision while the opening plays. No call by the time the

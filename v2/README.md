@@ -11,11 +11,16 @@ environment variables, they do not change this code.
 | `core/backchannel.py` | The listener's sounds (`BACKCHANNEL=1`): when one is due, which were made, the ones kept for the session, the load limit. |
 | `engine/gateway.py` | The engine: `ws /v1/realtime` (OpenAI Realtime events), `/v1/chat/completions`, thinker + speaker "think while speaking", streaming speech, vision, client tools, verbatim says, notes. |
 | `engine/prompts/` | System prompts, the turn questions (`turn_q.json`: the 6-option question used with `TURN_QV=3`). |
+| `release.env`, `package/` | The released settings, and the files that make a package around the weights (`gateway.py`, `serve.sh`, `warmup.py`, `client_example.py`); `python3 v2/package/build.py PACKAGE_DIR` copies the runtime into one. |
 | `tests/` | `equiv_turn.py` (decision-by-decision equivalence against a reference engine), `test_turn_side.py`, `protocol/gwerr_test.py`, `bc_test.py`, `simthr.py`. |
 
 The GPT-Live face (`/v1/live/sessions`) is `../live/` with `--engine-type v2`.
 
 ## Turn-taking switches (environment)
+
+Defaults below are the engine's own. The packages on Hugging Face / ModelScope start it with [`release.env`](release.env), the settings the release is benchmarked with
+(`TURN_THRS=0.7,0.6,0.5,0.35,0.25,0.15`, `TURN_QLANG=zh`, `FALLBACK=2.0`, `VAD_K=4`, `LONG_HOLD=0.5`, `FILL_HIST=0`, `FILL_ONCE=1`, `META_CUT=1`, `TOOL_FIRST=1`). To start the engine from this repository the same way:
+`set -a; . v2/release.env; set +a; python v2/engine/gateway.py`.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -26,7 +31,8 @@ The GPT-Live face (`/v1/live/sessions`) is `../live/` with `--engine-type v2`.
 | `SIDE_GATE` | `0` | `1` = backchannels and side talk neither stop a reply nor get answered; a reply they cut goes on (`SIDE_RESUME`, `BC_DROP`, `SIDE_THR` 0.5, `SIDE_THR_IDLE` 0.9). Needs `TURN_QV=3`. |
 | `BARE_DEFAULT` | `0` | `1` = a session without instructions gets no identity text; who the model is comes from the weights. `extra_body.think_instructions` in `session.update` gives the thinker its own system prompt (unset = the same as `instructions`). |
 | `FILL_HIST` / `FILL_ONCE` | `1` / `0` | `FILL_HIST=0`: a filler the engine started ("Let me…") is spoken but not kept in the history, so later replies do not copy it. `FILL_ONCE=1`: a filler already spoken in the session is not spoken again; the reply waits quietly for the thought. |
-| `BACKCHANNEL` | `0` | `1` = at a pause the model writes what a listener does now: a letter, which is the turn decision, and a short sound ("Mm-hm", "Okay", "Oh no") that is played while the reply waits 0.75–1.1 s in case the user goes on; a question is answered at once. No phrase list for any language. Each sound is its own response, marked `metadata: {"backchannel": true}`. `BC_SESSION_OPT=1` (default `0`) lets a session choose with `extra_body.engine.backchannel` (`true` / `false`); otherwise that option is ignored. `BC_MAX_TALKING` (4): with more users talking at once, new utterances are handled as with `0`. `BC_GAIN` (0.75): loudness of the sounds. |
+| `TOOL_FIRST` | `0` | `1` = with tools declared nothing is said until the thinker has decided; a call is announced with one fixed line (`TOOL_FILL_EN` "Let me check." / `TOOL_FILL_ZH`) and the answer goes on from the result. `0` = the speaker opens the reply while the thinker decides: faster, but with a character prompt it can refuse ("I can't check live weather") a request the thinker then calls a tool for. |
+| `BACKCHANNEL` | `0` | `1` = at a pause the model writes what a listener does now: a letter, which is the turn decision, and a short sound ("Mm-hm", "Okay", "Oh no") that is played while the reply waits 0.75–1.1 s in case the user goes on; a question is answered at once. No phrase list for any language. Each sound is its own response, marked `metadata: {"backchannel": true}`. `BC_SESSION_OPT=1` (default `0`) lets a session choose with `extra_body.engine.backchannel` (`true` / `false`); otherwise only `false` is taken: a session may always turn the sounds off. The Live gateway turns them off. `BC_MAX_TALKING` (4): with more users talking at once, new utterances are handled as with `0`. `BC_GAIN` (0.75): loudness of the sounds. |
 | `META_CUT` | `0` | `1` = a filler the speaker continues with talk about its own instructions is not spoken |
 
 ## Changing behaviour

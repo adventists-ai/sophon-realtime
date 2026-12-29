@@ -238,6 +238,7 @@ class V2Adapter:
     async def start(self, *, instructions: str, voice: str, lang: str, tools: list, history: list, tts_lang: str = "", turn_mode: str = "") -> None:
         self.ws = await websockets.connect(self.url, max_size=None, compression=None, open_timeout=15)
         self.cfg = {"instructions": instructions, "voice": voice, "tools": tools or [], "extra_body": {"language": lang}}   # session.tools: read by the v2 engine and the open-package gateway alike
+        self.cfg["extra_body"]["engine"] = {"backchannel": False}   # the listener's sounds are responses of their own; the Live protocol would show each as a reply and cut the user's transcript there
         while True:
             e = json.loads(await asyncio.wait_for(self.ws.recv(), 30))
             if e.get("type") == "session.created":

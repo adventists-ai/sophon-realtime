@@ -43,6 +43,7 @@ class EngineOpts(unittest.TestCase):
     def test_backchannel_only_where_the_operator_allows_it(self):
         self.assertFalse(NS["BC_SESSION_OPT"])
         self.assertEqual(self.f({"backchannel": True}), {})
+        self.assertEqual(self.f({"backchannel": False}), {"backchannel": False})   # a session may always turn them off
         old = os.environ.get("BC_SESSION_OPT"); os.environ["BC_SESSION_OPT"] = "1"
         try: f = _load()["engine_opts"]
         finally:
