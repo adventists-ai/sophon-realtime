@@ -49,4 +49,27 @@ class ToolFirst(unittest.TestCase):
         self.assertIn("tool_call", early)
 
 
+class SameCallTwice(unittest.TestCase):
+    """the same tool with the same arguments, in replies that follow each other"""
+    def replies(self, steps):
+        """steps: (city, what becomes of the reply: "completed" or "cut"); returns the cities really asked of the client"""
+        ns = _load(); asked = []; reuse = {}; pending = {}
+        async def go():
+            for city, end in steps:
+                class Http:
+                    n = 0
+                    def post(s, *a, **k): s.n += 1; return _Resp(CALL.replace("Oslo", city) if s.n == 1 else "It rains.</think>Rain.")
+                async def emit(e):
+                    if e["type"] == "tool_call": asked.append(e["arguments"]["city"]); pending[e["call_id"]].set_result("rain")
+                st = dict(text="", ntok=0, done=False, closed=False, cut=False, base="", calls=[], tool_msgs=[], pending=pending, open_calls={}, silent=set(), says={}, reuse=reuse, emit=emit, emit_std=False,
+                          tools=ns["norm_tools"]([{"type": "function", "name": "get_weather", "parameters": {"type": "object", "properties": {"city": {"type": "string"}}}}]), lang="en")
+                await asyncio.wait_for(ns["thinker_tools"](Http(), [], "", st), 5); self.assertIn("rain", st["text"])
+                if end == "completed": ns["drop_used_calls"](reuse, st, completed=True)
+        asyncio.run(go()); return asked
+
+    def test_asked_again_after_a_full_answer(self): self.assertEqual(self.replies([("Oslo", "completed"), ("Oslo", "completed")]), ["Oslo", "Oslo"])
+    def test_a_cut_reply_does_not_call_twice(self): self.assertEqual(self.replies([("Oslo", "cut"), ("Oslo", "completed")]), ["Oslo"])
+    def test_something_else_in_between(self): self.assertEqual(self.replies([("Oslo", "cut"), ("Rome", "cut"), ("Oslo", "completed")]), ["Oslo", "Rome", "Oslo"])
+
+
 if __name__ == "__main__": unittest.main()
