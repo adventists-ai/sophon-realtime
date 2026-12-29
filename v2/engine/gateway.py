@@ -46,6 +46,7 @@ from aiohttp import web
 import sys as _sys
 _sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from core.turn import TurnConfig, TurnPolicy   # turn-taking state machine (v2/core/turn.py); parameters read from the same environment variables
+from core import backchannel as BC   # the listener's sounds (BACKCHANNEL=1, or with BC_SESSION_OPT=1 per session: extra_body.engine.backchannel)
 TCFG = TurnConfig.from_env()
 E = os.environ.get
 OAI_EVENTS = os.environ.get("OAI_EVENTS", "0") == "1"   # also send item ids + audio transcript events to sessions without session.type="realtime"
@@ -82,6 +83,8 @@ FALLBACK = float(E("FALLBACK", 1.4)); MERGE_S = float(E("MERGE_S", 8.0)); SPEC_A
 VAD_MIN, VAD_K, ONSET_FR = float(E("VAD_MIN", "0.012")), float(E("VAD_K", "3.5")), int(E("ONSET_FR", "5"))
 MERGE_T = float(E("MERGE_T", "2.0"))   # >0: v1 rule -- merge only if the user resumes within MERGE_T s after the turn was taken (instead of MERGE_S s of reply audio sent)
 BARGE_MS = float(E("BARGE_MS", "450"))   # 12-09 (运维线, BK 批准): while a reply is playing, only BARGE_MS ms of the user's voice stop it; shorter sounds (noise, echo, "yeah") are ignored, so the reply is not cut and said again (launch night: 17% of replies were said twice after such cuts)
+BC_Q = open(os.path.join(HERE, "prompts", "backchannel.txt"), encoding="utf-8").read().strip(); BC_GAIN = float(E("BC_GAIN", "0.75"))   # the listener's sounds are played a little quieter than a reply
+BC_LOAD = BC.Load(int(E("BC_MAX_TALKING", "4")))   # more users talking at once than this: no sounds, turns are taken as with BACKCHANNEL=0 (0 = no limit)
 LET = "ABCDEFGHIJ"
 TURN_Q = {"zh": ("用户现在处于什么话轮状态？", ["话说完了，可以接话", "句子没说完，还在继续", "简短附和，不是要接话", "还在组织语言，或要求先等一下"]),
           "en": ("Has the user finished speaking?", ["finished, the assistant can reply", "not finished, still talking", "just a backchannel, not taking the turn", "hesitating or asking to wait"])}
@@ -320,7 +323,8 @@ DIRECT_TOOLS = set(x.strip() for x in E("DIRECT_TOOLS", "delegate").split(",") i
 # 12-18 (SGLive): engine options per session, so one deployment serves clients that need different turn-taking / tool settings.
 # session.update {session: {extra_body: {engine: {...}}}}; a key that is not given keeps the process setting (the env var), out-of-range values are clamped.
 OPT_NUM = {"long_hold": (0.0, 2.0), "twait": (0.3, 90.0), "fallback": (0.5, 4.0), "vad_k": (1.5, 8.0)}
-OPT_BOOL = ("fill_once", "fill_hist", "meta_cut", "dedupe")
+OPT_BOOL = ("fill_once", "fill_hist", "meta_cut", "dedupe", "backchannel")
+BC_SESSION_OPT = E("BC_SESSION_OPT", "0") == "1"   # 1 = a session may set "backchannel" itself; 0 = its option is ignored and BACKCHANNEL decides for every session
 def engine_opts(eo, old=None):
     """eo: the client's extra_body.engine dict. Returns the session's option dict (old updated); unknown keys and bad values are ignored."""
     out = dict(old or {})
@@ -329,7 +333,7 @@ def engine_opts(eo, old=None):
         v = eo.get(k)
         if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v: out[k] = min(hi, max(lo, float(v)))
     for k in OPT_BOOL:
-        if isinstance(eo.get(k), bool): out[k] = eo[k]
+        if isinstance(eo.get(k), bool) and (k != "backchannel" or BC_SESSION_OPT): out[k] = eo[k]
     for k in ("direct_tools", "silent_tools"):   # silent_tools (12-19, SGLang-Omni form): nothing more is said after their call (as tool_result speak=false)
         dt_ = eo.get(k)
         if isinstance(dt_, list): out[k] = set(str(x).strip() for x in dt_[:16] if isinstance(x, str) and x.strip())
@@ -540,10 +544,23 @@ async def speak1(s, sysp, hist, a64, reasoning, said, max_new, clause):
             if m.end() < len(txt): eos = False
             txt = txt[: m.end()]
     return txt, eos
+async def listener_letter(s, a64, extra):
+    """what a listener does at this pause, as the model writes it (BC_Q): yields the text so far"""
+    body = dict(model=LM, temperature=0, max_tokens=8, stream=True, chat_template_kwargs={"enable_thinking": False}, messages=[{"role": "system", "content": BC_Q + extra}, {"role": "user", "content": [AU(a64)]}]); txt = ""
+    async with s.post(U, json=body) as resp:
+        async for line in resp.content:
+            x = line.decode().strip()
+            if x.startswith("{") and '"error"' in x: raise RuntimeError(x[:200])
+            if not x.startswith("data:") or x[5:].strip() == "[DONE]": continue
+            j = json.loads(x[5:])
+            if "choices" not in j: raise RuntimeError(str(j)[:200])
+            for c in j["choices"]: txt += (c.get("delta") or {}).get("content") or ""
+            if txt.strip(): yield txt.strip()
 class Sess:
     def __init__(self, ws, app):
         self.ws, self.s = ws, app["s"]; self.lang = "en"; self.sysp = None; self.tsysp = None; self.hist = []; self.last_said = ""; self.fills_used = set()
         self.tp = TurnPolicy(TCFG); self.check_task = None; self.nresp = 0; self.opts = {}   # opts: per-session engine options (engine_opts)
+        self.sounds = BC.Sounds(); self.bc_task = None
         self.manual = False; self.mbuf = []; self.parts = []   # half duplex: audio since the last commit; committed / typed user parts not answered yet
         self.tools = []; self.pending = {}; self.notes = []; self.audio_end = 0.0; self.saying = 0; self.say_lock = asyncio.Lock(); self.say_gen = 0; self.silent = set(); self.says = {}; self.open_calls = {}; self.call_reuse = {}   # tools and says (from v2h); open_calls: TOOLS_ASYNC hand-offs waiting for their result
     # turn state lives in the core policy; these names stay for the protocol handlers and the logs
@@ -575,6 +592,7 @@ class Sess:
         if k == "start":
             r = a[1]; fr0 = r.pop("frames0"); a64 = A64(wav64(np.concatenate(fr0)) if fr0 else ""); fr = getattr(self, "frame", None)
             if fr and time.monotonic() - fr[0] < VIS_TTL: a64.img = fr[1]
+            if self.tp.heard: r["heard"] = " ".join(self.tp.heard)   # the sounds the user has already heard in this utterance: the reply goes on from them
             r["a64"] = a64; r["ev"] = asyncio.Event(); r["task"] = asyncio.create_task(self.run_reply(r))
         elif k == "stop":
             r, why = a[1], a[2]
@@ -582,6 +600,9 @@ class Sess:
         elif k == "ask":
             thr, gen, fr = a[1], a[2], a[3]; self.check_task = asyncio.create_task(self.check(thr, gen, wav64(np.concatenate(fr)) if fr else ""))
         elif k == "release": a[1]["ev"].set()
+        elif k == "draft":
+            if self.bc_task and not self.bc_task.done(): self.bc_task.cancel()
+            self.bc_task = asyncio.create_task(self.listen(a[1], a[2]))
         elif k == "ask_side": self.side_task = asyncio.create_task(self.check_side(a[1], wav64(np.concatenate(a[2])) if a[2] else "", a[3]))
         elif k == "resume":   # side talk / a backchannel over a reply: it goes on from where it was cut
             r, cut = a[1], a[2]; r0 = cut["r"]; r["a64"] = r0["a64"]; r["ev"] = asyncio.Event(); r["ev"].set()
@@ -605,6 +626,9 @@ class Sess:
             self.mbuf.append(x); n = sum(len(y) for y in self.mbuf)
             while n > 120 * SR and len(self.mbuf) > 1: n -= len(self.mbuf[0]); self.mbuf.pop(0)
             return
+        if self.tp.c.backchannel:
+            if self.tp.in_utt: BC_LOAD.talking(id(self))
+            else: self.tp.bc_ok = BC_LOAD.ok(id(self))
         await self.do(self.tp.feed(x))
     def commit(self):
         """half duplex: the audio since the last commit becomes one user part"""
@@ -634,6 +658,56 @@ class Sess:
         except Exception: p, ps = None, 0.0
         LOG.write(json.dumps(dict(ev="side_gate", p=None if p is None else round(p, 3), ps=round(ps, 3), sid=getattr(self, "sid", None), ts=round(time.time(), 3))) + "\n"); LOG.flush()
         await self.do(self.tp.answer_side(p, ps, gen))
+    async def listen(self, gen, frames):
+        """BACKCHANNEL: the model's letter goes to the turn policy as soon as it is written; then its word is spoken, unless the user went on or the turn is taken"""
+        t = time.monotonic(); info = dict(ev="listen", sid=getattr(self, "sid", None)); last = self.last_said; kind = ""; txt = ""; kept = None
+        here = lambda: gen == self.tp.gen and self.tp.in_utt
+        model = listener_letter(self.s, wav64(np.concatenate(BC.last_sentence(frames))), BC.note(last, self.sounds.recent))
+        try:
+            async for txt in model:
+                if kind: continue
+                kind = txt[0]; info.update(kind=kind, t_letter=round(time.monotonic() - t, 3)); await self.do(self.tp.listened(kind, gen))
+                if kind not in BC.SOUND_KINDS or not here() or not self.sounds.due(kind, self.tp.speech_ms): return
+                kept = self.sounds.take(kind, last)
+                if kept: break
+            if not kind: raise RuntimeError("no letter")
+            if kept: word, x = kept; info["kept"] = True
+            else:
+                word = BC.parse(txt)[1]
+                if not word or word in self.tp.heard or not here(): return   # the same sound twice in one utterance is one too many
+                x = BC.trim(await self.sound(word))
+                if len(x): self.sounds.keep(kind, word, x, last)
+            if not len(x) or not here() or word in self.tp.heard: return
+            self.sounds.made(word); self.tp.heard.append(word); r = self.reply
+            if r is not None and not r.get("released"): r["heard"] = " ".join(self.tp.heard)
+            info.update(word=word, t_sound=round(time.monotonic() - t, 3)); self.nresp += 1; rid = f"bc_{id(self) % 100000}_{self.nresp}"
+            pcm = (np.clip(x * BC_GAIN, -1, 1) * 32767).astype("<i2").tobytes(); self.audio_end = max(time.monotonic(), self.audio_end) + len(pcm) / 48000
+            mark = {"id": rid, "metadata": {"backchannel": True}}   # a client that counts replies can tell this is not one
+            await self.send(type="response.created", response={**mark, "status": "in_progress"}); await self.send(type="response.output_text.delta", response_id=rid, delta=word)
+            await self.send(type="response.output_audio.delta", response_id=rid, delta=base64.b64encode(fade_in(pcm)).decode())
+            await self.send(type="response.output_audio.done", response_id=rid); await self.send(type="response.done", response={**mark, "status": "completed"})
+        except Exception as e:
+            info["err"] = repr(e)[:200]
+            if not kind: await self.do(self.tp.listened(None, gen))   # back to the turn question
+        finally:
+            await model.aclose(); info["ts"] = round(time.time(), 3); LOG.write(json.dumps(info, ensure_ascii=False) + "\n"); LOG.flush()
+    async def sound(self, text):
+        """one short synthesis in the session voice -> float32 at 24 kHz"""
+        tts = await self.s.ws_connect(TTS, max_msg_size=0); key = uuid.uuid4().hex[:16]; got = []; n = 0; voiced = 0.0; sil = 0.0
+        try:
+            await tts.send_str(json.dumps({"type": "session.config", "voice": getattr(self, "bvoice", None) or VOICE, "response_format": "pcm", "split_granularity": "none", "stream_audio": True, "non_streaming_mode": False, "max_new_tokens": 200}))
+            if getattr(self, "voice", None):
+                with open(os.path.join(MB, key + ".voice"), "w", encoding="utf-8") as f: f.write(self.voice)
+            mb_put(key, text, True, len(text)); await tts.send_str(json.dumps({"type": "input.text", "text": "\u27e6S:%s\u27e7%s" % (key, text)})); await tts.send_str(json.dumps({"type": "input.done"}))
+            while n < 1.6 * 24000 and not (voiced > 0.12 and sil > 0.25):   # the talker pads the end of a line with silence
+                m = await asyncio.wait_for(tts.receive(), 5)
+                if m.type == aiohttp.WSMsgType.BINARY:
+                    x = np.frombuffer(m.data, "<i2").astype(np.float32) / 32768; got.append(x); n += len(x)
+                    if len(x) and float(np.sqrt(np.mean(x * x))) >= 0.006: voiced += len(x) / 24000; sil = 0.0
+                    else: sil += len(x) / 24000
+                elif m.type != aiohttp.WSMsgType.TEXT or json.loads(m.data).get("type") in ("session.done", "error"): break
+        finally: await tts.close()
+        return np.concatenate(got) if got else np.zeros(0, np.float32)
     async def release(self, why): await self.do(self.tp.release_now(why))
     async def run_reply(self, r):
         s = self.s; a64 = r["a64"]; hist = list(self.hist); sysp = self.sysp or (SYS_BARE if BARE_DEFAULT else (SYS_ZH if self.lang == "zh" and SYS_ZH else SYS_EN))
@@ -654,6 +728,14 @@ class Sess:
             else: lvl = 0
             info["level"] = lvl; buf_end = None; first = None; ncl = 0; seen = 0; started = False; fill = 0; held = False; nend = 0; pre = None; tdone = lambda: st["done"] or st["closed"]
             box = dict(key=None, text="", pt=None, last=0.0, fed=0.0, keys=[], nseg=0)
+            async def ready():
+                """BACKCHANNEL: waits for the turn. False when a sound was heard after this clause was written: it is written again, going on from that sound"""
+                if not self.tp.c.backchannel: return True   # nothing to wait for here: start() waits for the turn itself
+                while not r["ev"].is_set() and r.get("heard") == box["heard"]: await asyncio.sleep(0.01)
+                return r.get("heard") == box["heard"]
+            def lead_in(said_):
+                """what the user has heard of this turn so far: the listener's sounds, then the reply"""
+                h = r.get("heard"); return said_ if not h or box.get("told") else (h + " " + said_.lstrip()).strip()
             async def start():
                 nonlocal started, tts, rid, tk
                 if started: return
@@ -663,7 +745,7 @@ class Sess:
                 # utterance becomes audible (before, the speech model needed ~0.6 s and most of them were withdrawn unheard). After a LONG utterance (>= LONG_S s)
                 # the reply waits LONG_HOLD s before its first sound: if the user goes on, it is withdrawn silently and merged. Short questions are not delayed.
                 lh = self.opt("long_hold", LONG_HOLD)
-                if lh > 0 and isinstance(a64, str) and a64 and len(a64) * 3 / 4 / 32000 >= LONG_S: info["long_hold"] = lh; await asyncio.sleep(lh)
+                if lh > 0 and r.get("why_rel") != "heard" and isinstance(a64, str) and a64 and len(a64) * 3 / 4 / 32000 >= LONG_S: info["long_hold"] = lh; await asyncio.sleep(lh)
                 self.nresp += 1; rid = f"resp_{id(self) % 100000}_{self.nresp}"; st["rid"] = rid; await self.send(type="response.created", response={"id": rid, "status": "in_progress"})
                 info["spec_to_rel"] = round(r["t_rel"] - r["t0"], 3); info["rel_to_here"] = round(time.monotonic() - r["t_rel"], 3); t_c = time.monotonic()
                 await tts_open()
@@ -727,7 +809,7 @@ class Sess:
                 """One clause of the speaker, streamed into the talker while it is written. Returns (text, eos, spoken here?).
                 Guards: a clause that trips a guard before any of it went to the talker is not spoken (the caller holds it, as before). If the guard trips
                 after its first words are already on their way, the clause stops in front of the guarded word and the caller buys time from there."""
-                msgs = ([{"role": "system", "content": sysp}] if sysp else []) + hist_msgs(hist, False) + [{"role": "user", "content": UC(a64)}, {"role": "assistant", "reasoning": reasoning, "content": said_}]
+                msgs = ([{"role": "system", "content": sysp}] if sysp else []) + hist_msgs(hist, False) + [{"role": "user", "content": UC(a64)}, {"role": "assistant", "reasoning": reasoning, "content": lead_in(said_)}]
                 body = dict(model=(SPKV.get() or SPK), messages=msgs, temperature=0, max_tokens=max_new, stream=True, add_generation_prompt=False, chat_template_kwargs={"enable_thinking": False, "prefill_last": True})
                 txt = ""; eos = False; on = False; blocked = False; cur = ""; m = None; base = box["text"]
                 async with s.post(U, json=body) as resp:
@@ -749,7 +831,9 @@ class Sess:
                         if not on:
                             if g is not None: blocked = True
                             elif not blocked and (m is not None or not glive() or not WHOLE_G) and cs_first(CLEAN(cur), bool(m)) is not None:   # WHOLE_G: while the guards are live (thought not complete) a clause is checked whole before any of it is spoken, as before; character streaming starts once the thought is in
-                                if not started: await start(); g = guard_hit(cur, bool(self.tools)) if glive() else None
+                                if not started:
+                                    if not await ready(): return "", False, "again"
+                                    await start(); g = guard_hit(cur, bool(self.tools)) if glive() else None
                                 if g is None: on = await u_set(JOIN(base, CLEAN(cur)), bool(m))
                                 else: blocked = True
                         elif g is not None:
@@ -768,7 +852,7 @@ class Sess:
             rem = lambda: max(buf_end or 0.0, (first or time.monotonic()) + est(said)) - time.monotonic()
             ncall0 = 0; nprog = 0; tw1 = False
             for i in range(80):
-                spoke = False
+                spoke = False; box["heard"] = r.get("heard")
                 while self.saying: await asyncio.sleep(0.03)   # a say (device cue) is playing: wait for it
                 if self.tools and lvl == 1 and started and not tdone() and (st["calls"] or TQUIET < 0 or (not tw1 and said.rstrip()[-1:] in "，。！？；：…,.!?;:")):
                     tw1 = True   # the decision wait after the opening happens once, at the end of a phrase (the first clause can stop mid-phrase: "我查一下北京明天的天气|情况")
@@ -802,7 +886,7 @@ class Sess:
                 if st.get("say_q") and tdone():
                     txt = st["say_q"].pop(0); eos = not st["say_q"]; pre = None
                     if not said.strip() or said.rstrip()[-1:] in "。！？!?；;…，,": txt = txt.lstrip()
-                elif pre: ftxt, _ = await speak(s, sysp, hist, a64, tb(st, lvl), said + pre, 30, True); txt = pre + ftxt; eos = False; pre = None; is_fill = True
+                elif pre: ftxt, _ = await speak(s, sysp, hist, a64, tb(st, lvl), lead_in(said + pre), 30, True); txt = pre + ftxt; eos = False; pre = None; is_fill = True
                 else:
                     for k in range(4):
                         try: txt, eos, spoke = await clause(tb(st, lvl), said, 60); break
@@ -810,6 +894,10 @@ class Sess:
                             if "500" not in str(e) or k == 3 or box["text"] != "" : raise
                             await asyncio.sleep(0.02)
                 if "t_c1" not in info: info["t_c1"] = round(time.monotonic() - r["t0"], 3)   # timing probe: first clause ready, counted from the speculative start
+                if spoke == "again": spoke = False; continue
+                if not txt.strip() and not started and r.get("heard") and not box.get("told"):
+                    # after the sound alone the speaker takes the turn for done: it is told what it said instead of writing on from it
+                    box["told"] = True; sysp = (sysp or "") + f"\n\nWhile the user was speaking you already said: {r['heard']} Now go on with the reply itself; do not acknowledge again and do not repeat it."; continue
                 if not txt.strip() and not started and nempty < 3:
                     # The speaker wrote nothing as its very first clause (seen with early speculation: the audio stops right after a word). This is not an answer:
                     # wait until the turn is really taken, give the thought a moment, and write again. A reply that never started is never reported as completed.
@@ -833,7 +921,7 @@ class Sess:
                     if tdone(): continue
                     F_ = FILL.get(self.lang, FILL["en"])
                     if fill < len(F_) and not self.tools:   # tool mode: no self-written filler (it invents results); hold quietly for the thought / tool call
-                        ftxt, _ = await speak(s, sysp, hist, a64, tb(st, lvl), said + F_[fill], 30, True); txt = F_[fill] + ftxt; eos = False; fill += 1; is_fill = True
+                        ftxt, _ = await speak(s, sysp, hist, a64, tb(st, lvl), lead_in(said + F_[fill]), 30, True); txt = F_[fill] + ftxt; eos = False; fill += 1; is_fill = True
                         mc, fo = self.opt("meta_cut", META_CUT), self.opt("fill_once", FILL_ONCE)
                         if (mc and META_RE.search(ftxt)) or (fo and FNORM(txt) in self.fills_used):
                             # the filler would go on about the instructions (META_CUT), or this session already heard it (FILL_ONCE): hold quietly instead (no filler)
@@ -852,6 +940,7 @@ class Sess:
                     info["tool_mark_drop"] = info.get("tool_mark_drop", 0) + 1; continue
                 if self.tools and self.opt("dedupe", False) and len(FNORM(txt)) > 8 and FNORM(txt) in FNORM(said):   # opt-in: a clause this reply already said (the speaker repeating itself after a tool wait) ends the reply
                     info["dup_cut"] = info.get("dup_cut", 0) + 1; break
+                if not started and not await ready(): continue
                 await start()
                 if txt.strip(): box.pop("lstrip", None)
                 if is_fill:
@@ -905,7 +994,7 @@ class Sess:
             except Exception: pass
             if tts is not None: await tts.close()
             if r.get("released") and said.strip() and not r.get("merged"):
-                htxt = said
+                htxt = (r["heard"] + " " + said.strip()) if r.get("heard") else said
                 if not self.opt("fill_hist", FILL_HIST):
                     for f_ in r.get("fills", []): htxt = htxt.replace(f_, "", 1)
                 self.hist.append({"user": a64, "text": (htxt + "".join(r.get("say_extra", []))).strip(), "tool_msgs": st.get("tool_msgs") or []}); self.last_said = said.strip()
@@ -1013,8 +1102,8 @@ async def realtime(req):
                     if "think_instructions" in eb: se.tsysp = eb.get("think_instructions") or None
                     if isinstance(eb.get("engine"), dict):   # 12-18: per-session engine options (engine_opts)
                         se.opts = engine_opts(eb["engine"], se.opts)
-                        if "vad_k" in se.opts or "fallback" in se.opts:   # the turn policy keeps its state; only its thresholds change
-                            c_ = copy.copy(TCFG); c_.vad_k = se.opts.get("vad_k", TCFG.vad_k); c_.fallback = se.opts.get("fallback", TCFG.fallback); se.tp.c = c_
+                        if "vad_k" in se.opts or "fallback" in se.opts or "backchannel" in se.opts:   # the turn policy keeps its state; only its thresholds change
+                            c_ = copy.copy(TCFG); c_.vad_k = se.opts.get("vad_k", TCFG.vad_k); c_.fallback = se.opts.get("fallback", TCFG.fallback); c_.backchannel = se.opts.get("backchannel", TCFG.backchannel); se.tp.c = c_
                     if x.get("instructions"): se.sysp = x["instructions"]
                     td = x["turn_detection"] if "turn_detection" in x else ((x.get("audio") or {}).get("input") or {}).get("turn_detection", "_")
                     if td != "_":   # null / {"type": "none"} = half duplex; {"type": "server_vad" | "semantic_vad"} = the model takes turns (default)
@@ -1117,6 +1206,8 @@ async def realtime(req):
     finally:
         se.stop_reply("closed")
         if se.check_task and not se.check_task.done(): se.check_task.cancel()
+        if se.bc_task and not se.bc_task.done(): se.bc_task.cancel()
+        BC_LOAD.gone(id(se))
     return ws
 CJKRE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 def chat_turn(content):
