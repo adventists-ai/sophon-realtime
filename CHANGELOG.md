@@ -6,6 +6,9 @@ repository, the weights on Hugging Face / ModelScope (git tags with the same nam
 
 ## Next (after v2.1.0)
 
+- **Live gateway: `session.response.cancel` in full duplex** stops the current reply only, like the user talking over it. Until now nothing was heard for the rest of the
+  session: the cancel closed a gate that only a commit or a say opens again, and full duplex has no commits. Delegations that are open go on, and their results are said.
+  Half duplex is unchanged. `SOPHON_LIVE_DUPLEX_CANCEL=0` brings the old behaviour back.
 - **The look gate** (`LOOK_THR`, off by default; v2 engine). With a camera on, every reply carried the newest frame, and the model kept bringing up what it saw.
   With `LOOK_THR=0.1` it is asked first, while the reply is prepared, whether what the user said needs the picture; if not, the frame stays out.
   Replayed camera sessions (28 conversations, off → on): the picture brought up unasked in 43% → 14% of replies; questions about a card in view 32/32 → 32/32 right;

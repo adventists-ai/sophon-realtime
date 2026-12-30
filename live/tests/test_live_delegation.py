@@ -69,6 +69,7 @@ class LiveDelegation(unittest.IsolatedAsyncioTestCase):
         self.s.engine.tool_result.assert_not_awaited()
 
     async def test_interrupt_stops_updates_before_waiting_for_cancel_and_keeps_next_turn(self):
+        self.s.turn_mode = "client"  # half duplex: a cancel ends the turn and its delegations
         self.s.engine.cancel.side_effect = settle
         did = await self.delegate()
         await self.append(did, "12 degrees")
@@ -89,6 +90,7 @@ class LiveDelegation(unittest.IsolatedAsyncioTestCase):
         await self.s.engine.q.put({"t": "tool_call", "name": "delegate", "call_id": "first", "arguments": {"task": "lookup"}})
 
     async def test_tool_call_received_while_cancel_is_in_flight_is_closed_silently(self):
+        self.s.turn_mode = "client"  # half duplex: a cancel ends the turn and its delegations
         self.s.engine.cancel.side_effect = settle
         await self.queue_call()
         await self.s.on_event({"type": "session.response.cancel"})
@@ -96,6 +98,7 @@ class LiveDelegation(unittest.IsolatedAsyncioTestCase):
         self.s.engine.tool_result.assert_awaited_once_with("first", mock.ANY, speak=False)
 
     async def test_interrupt_while_the_tool_call_waits_for_the_transcript(self):
+        self.s.turn_mode = "client"  # half duplex: a cancel ends the turn and its delegations
         self.s.asr_task = asyncio.get_running_loop().create_future()
         await self.queue_call()
         await settle()
