@@ -4,6 +4,14 @@ One version number for each Sophon-Realtime family (v1: Tag, Flash, E2E; v2: 29B
 repository, the weights on Hugging Face / ModelScope (git tags with the same name, so `revision="v2.0.2"` pins a build) and the
 `sophon-realtime` package on PyPI. Each entry says which builds changed. Second digit: new features or new weights; third digit: fixes only.
 
+## Next (after v2.1.0)
+
+- **The look gate** (`LOOK_THR`, off by default; v2 engine). With a camera on, every reply carried the newest frame, and the model kept bringing up what it saw.
+  With `LOOK_THR=0.1` it is asked first, while the reply is prepared, whether what the user said needs the picture; if not, the frame stays out.
+  Replayed camera sessions (28 conversations, off → on): the picture brought up unasked in 43% → 14% of replies; questions about a card in view 32/32 → 32/32 right;
+  first sound of small talk 0.82 → 0.80 s, of a question about the picture 0.88 → 1.14 s. On 2,019 labelled utterances it misses 9% of the questions about the picture
+  (15% in languages other than Chinese and English); `LOOK_THR=0.08` misses fewer (6.5%) and lets more small talk through (21% instead of 14%).
+
 ## v2.1.0 (date set when it is tagged): the listener's sounds, and the unified runtime in the packages
 
 Code only: the weights are those of v2.0.3. Changed: this repository, and the runtime files of `Sophon-Realtime-v2-29B` and `-29B-4bit`.

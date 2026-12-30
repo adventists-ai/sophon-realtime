@@ -252,6 +252,18 @@ async def turn_prob(s, a64, lang, said):
 async def judge(s, a64):
     j = await post(s, dict(model=LM, temperature=0, max_tokens=1, logprobs=True, top_logprobs=5, chat_template_kwargs={"enable_thinking": False}, messages=[{"role": "user", "content": UC(a64) + [{"type": "text", "text": QLVL}]}]))
     tl = letters(j); pa, pb = math.exp(tl.get("A", -30)), math.exp(tl.get("B", -30)); return pa / max(1e-9, pa + pb)
+# The look gate (12-30): with a camera on, a reply that always carries the frame keeps talking about what it sees, asked or not. While the reply is prepared
+# the thinker is asked, in one token, whether what the user said needs the picture; below the threshold the frame stays out of the reply.
+LOOK_THR = float(E("LOOK_THR", "-1"))   # P(needs the picture) from which the frame goes with the reply; < 0 = off, every reply carries it (as before). Per session: extra_body.engine.look_thr
+LOOK_WAIT = float(E("LOOK_WAIT", "0.6"))   # seconds; a later or failed answer counts as "needs it": a missed picture is worse than an extra one
+LOOK_Q = "用户的摄像头开着。用户这句话要不要看画面？"   # asked in Chinese whatever the session language, as the turn question (TURN_QLANG=zh)
+LOOK_O = ["要看摄像头画面或图片才能回答：问自己的样子、动作、表情、衣服、背景、手里或画面里的东西，让你看、认、数、读，或追问刚才看到的内容", "和画面没关系：打招呼、闲聊、问知识、问你自己、附和，或在回答你的问题", "听不清，或者不是在对你说话"]
+async def look_prob(s, a64, said):
+    """P(what the user said needs the camera picture). said: the reply before it, so that a follow-up ("and the other one?") is understood"""
+    said = " ".join((said or "").split())[-200:]; pre = ("对话背景：你刚才说「%s」\n\n" % said if said else "") + "用户说："
+    post_ = "\n\n问题：" + LOOK_Q + "\n\n选项：\n" + "\n".join("ABC"[i] + ". " + x for i, x in enumerate(LOOK_O)) + "\n\n只回答一个字母。"
+    j = await post(s, dict(model=LM, temperature=0, max_tokens=1, logprobs=True, top_logprobs=20, chat_template_kwargs={"enable_thinking": False}, messages=[{"role": "user", "content": [{"type": "text", "text": pre}, AU(a64), {"type": "text", "text": post_}]}]))
+    t = letters(j); z = [math.exp(t.get(x, -30)) for x in "ABC"]; return z[0] / max(1e-9, sum(z))
 class A64(str):
     """the user's audio (base64 wav) for one reply, plus the camera / picture frame that goes with it (vision, 12-08)"""
     img = None
@@ -328,7 +340,7 @@ CALL_REUSE_S = float(E("CALL_REUSE_S", "30"))   # a call (same tool, same argume
 DIRECT_TOOLS = set(x.strip() for x in E("DIRECT_TOOLS", "delegate").split(",") if x.strip())
 # 12-18 (SGLive): engine options per session, so one deployment serves clients that need different turn-taking / tool settings.
 # session.update {session: {extra_body: {engine: {...}}}}; a key that is not given keeps the process setting (the env var), out-of-range values are clamped.
-OPT_NUM = {"long_hold": (0.0, 2.0), "twait": (0.3, 90.0), "fallback": (0.5, 4.0), "vad_k": (1.5, 8.0)}
+OPT_NUM = {"long_hold": (0.0, 2.0), "twait": (0.3, 90.0), "fallback": (0.5, 4.0), "vad_k": (1.5, 8.0), "look_thr": (-1.0, 1.0)}
 OPT_BOOL = ("fill_once", "fill_hist", "meta_cut", "dedupe", "backchannel", "tool_first", "tool_quick")
 BC_SESSION_OPT = E("BC_SESSION_OPT", "0") == "1"   # 1 = a session may set "backchannel" itself; 0 = BACKCHANNEL decides, and a session may only turn the sounds off
 def engine_opts(eo, old=None):
@@ -632,13 +644,18 @@ class Sess:
             r = a[1]; fr0 = r.pop("frames0"); a64 = A64(wav64(np.concatenate(fr0)) if fr0 else ""); fr = getattr(self, "frame", None)
             if fr and time.monotonic() - fr[0] < VIS_TTL: a64.img = fr[1]
             if self.tp.heard: r["heard"] = " ".join(self.tp.heard)   # the sounds the user has already heard in this utterance: the reply goes on from them
-            r["a64"] = a64; r["ev"] = asyncio.Event(); r["task"] = asyncio.create_task(self.run_reply(r))
+            r["a64"] = a64; r["ev"] = asyncio.Event(); img = a64.img
+            if img and len(a64) and self.opt("look_thr", LOOK_THR) >= 0: a64.img = None; r["look"] = asyncio.create_task(self.look(r, img))   # prepared without the frame while the question is out
+            r["task"] = asyncio.create_task(self.run_reply(r))
         elif k == "stop":
             r, why = a[1], a[2]
+            if r.get("look"): r["look"].cancel()
             if "task" in r and not r["task"].done(): r["why"] = why; r["task"].cancel()
         elif k == "ask":
             thr, gen, fr = a[1], a[2], a[3]; self.check_task = asyncio.create_task(self.check(thr, gen, wav64(np.concatenate(fr)) if fr else ""))
-        elif k == "release": a[1]["ev"].set()
+        elif k == "release":
+            if a[1].get("look"): a[1]["look_due"] = time.monotonic()   # nothing is said, and no tool is called, before the look question is answered
+            else: a[1]["ev"].set()
         elif k == "draft":
             if self.bc_task and not self.bc_task.done(): self.bc_task.cancel()
             self.bc_task = asyncio.create_task(self.listen(a[1], a[2]))
@@ -654,6 +671,18 @@ class Sess:
                 LOG.write(json.dumps(dict(ev="say_barge", speech_ms=a[2])) + "\n"); LOG.flush()
         elif k == "drop_short":   # 12-09: a short sound while a reply was playing (shorter than BARGE_MS): not a barge-in, not a new turn
             LOG.write(json.dumps(dict(ev="barge_ignored", why=a[1], speech_ms=a[2], sid=getattr(self, "sid", None), ts=round(time.time(), 3))) + "\n"); LOG.flush()
+    async def look(self, r, img):
+        """the look question of a reply that is being prepared without the frame: when the picture is needed the reply is prepared again with it"""
+        t = time.monotonic(); p = None
+        try: p = await asyncio.wait_for(look_prob(self.s, r["a64"], self.last_said), LOOK_WAIT)
+        except Exception: pass   # (a cancelled question is a CancelledError: it goes through)
+        need = p is None or p >= self.opt("look_thr", LOOK_THR)
+        if need and not r["task"].done():
+            old = r["task"]; r["relook"] = True; r["why"] = "relook"; old.cancel(); await asyncio.gather(old, return_exceptions=True)
+            r["relook"] = False; r.pop("why"); a = A64(str(r["a64"])); a.img = img; r["a64"] = a; r["task"] = asyncio.create_task(self.run_reply(r))
+        r["look"] = None; due = r.get("look_due")
+        if due: r["ev"].set()
+        LOG.write(json.dumps(dict(ev="look", p=None if p is None else round(p, 3), img=need, held=round(time.monotonic() - due, 3) if due else 0, dt=round(time.monotonic() - t, 3), sid=getattr(self, "sid", None), ts=round(time.time(), 3))) + "\n"); LOG.flush()
     async def do(self, acts):
         for a in acts:
             if a[0] == "speech_started": await self.send(type="input_audio_buffer.speech_started")
@@ -1061,7 +1090,7 @@ class Sess:
                 if not self.opt("fill_hist", FILL_HIST):
                     for f_ in r.get("fills", []): htxt = htxt.replace(f_, "", 1)
                 self.hist.append({"user": a64, "text": (htxt + "".join(r.get("say_extra", []))).strip(), "tool_msgs": st.get("tool_msgs") or []}); self.last_said = said.strip()
-            self.tp.reply_done(r)
+            if not r.get("relook"): self.tp.reply_done(r)   # relook: this reply is being prepared again with the camera frame
             info.update(gw=GW_VERSION, wait=r.get("wait"), why=r.get("why_rel"), merged=bool(r.get("merged")), user_sec=round(len(base64.b64decode(a64)) / 32000, 1) if isinstance(a64, str) and a64 else 0, text_in=(a64.get("text") or "")[:200] if isinstance(a64, dict) else None, reply=said[:600], thought=st["text"][-400:], ts=round(time.time(), 3), sid=getattr(self, "sid", None), lang=self.lang, max_pf=round(self.max_pf, 3), calls=[{k: v for k, v in c.items()} for c in st.get("calls", [])]); LOG.write(json.dumps(info, ensure_ascii=False) + "\n"); LOG.flush()
 _SAY_SPLIT = re.compile(r"(?<=[。！？!?…；;\n])")
 def say_segments(text, n=None):
