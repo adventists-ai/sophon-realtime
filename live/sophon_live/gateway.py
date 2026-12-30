@@ -219,6 +219,8 @@ class LiveSession:
         self.instructions = ""
         self.started = False
         self.closed = False
+        self.closing = False
+        self.cancel_gate = False
         self.engine: VllmOmniAdapter | V2Adapter | None = None
         self.timeline_ms = 0
         self.play: deque = deque()                     # (np.int16 samples at client rate, rid)
@@ -236,6 +238,7 @@ class LiveSession:
         self.deleg: dict = {}                          # delegation id -> {"call_id", "chunks": [(kind, text)], "timer"}
         self.last_client_audio = 0.0
         self.tasks: list = []
+        self._delegating: dict = {}                    # task -> call_id while waiting for ASR or a guard
         self.bi_rem = np.zeros(0, np.float32)          # barge-in VAD: 20 ms frame remainder
         self.bi_noise = 0.003; self.bi_voiced = 0; self.bi_gap = 0
         self.echo = EchoGate() if ECHO_GATE else None; self.echo_log_t = 0.0
@@ -441,24 +444,17 @@ class LiveSession:
             d = self.deleg.get(did) if did else None
             if d is None:
                 log.warning("%s with unknown delegation_id=%s is accepted but has no effect", t, did); return
+            if self.closed or d.get("cancelled"):
+                return
             if kind == "commentary" and ev.get("speak") is False:
                 # 后台分诊判定这次委派不是新请求（回声 / 附和 / 重复）：结案但不开口（2026-11-30 任务台账）
-                if not d.get("cancelled"):
-                    d["cancelled"] = True
-                    for k in ("timer", "idle_timer", "progress_timer", "short_timer", "merge_timer"):
-                        tm = d.get(k)
-                        if tm is not None:
-                            try: tm.cancel()
-                            except Exception: pass  # noqa: BLE001
-                            d[k] = None
-                    if d.get("call_id"):
-                        await self.engine.tool_result(d["call_id"], content or "这件事不用处理，也不用再说。", speak=False)
-                    log.info("session %s delegation %s closed silently: %s", self.id, did, content[:60])
+                self._cancel_deleg(d)
+                if d.get("call_id"):
+                    await self.engine.tool_result(d["call_id"], content or "这件事不用处理，也不用再说。", speak=False)
+                log.info("session %s delegation %s closed silently: %s", self.id, did, content[:60])
                 return
             d["chunks"].append((kind, content))
-            if d.get("timer"):
-                d["timer"].cancel()
-            d["timer"] = asyncio.get_running_loop().call_later(DELEG_QUIET_S, lambda: asyncio.ensure_future(self._flush_deleg(did)))
+            self._schedule_deleg(did, "timer", DELEG_QUIET_S, self._flush_deleg)
         elif t == "session.instructions.append":
             await self.send({"type": "session.commentary.appended", "start_ms": self.timeline_ms, "end_ms": self.timeline_ms, "client_event_id": ev.get("event_id")})
             self.instructions = (self.instructions + "\n" + str(ev.get("content") or "")).strip()
@@ -474,22 +470,12 @@ class LiveSession:
             # 引擎不认 cancel，还会把被打断的回复按"附和"接着说（BC resume）。半双工下引擎只该在 commit 之后开口，
             # 所以从打断到下一次 commit 之间引擎吐出的音频 / 字幕一律丢掉（11-28）
             self.cancel_gate = True
+            calls = self._cancel_delegations()  # before cancel() yields to a queued update
             await self.engine.cancel()
             # 被打断那一轮还没回来的委派：静默结案（speak=False），之后的进度 / 结果 / 空等提示都不再交给引擎，
             # 否则引擎会在下一次开口时（比如 SPEAK）接着说"我帮你查一下……"（11-28）
-            for did, d in list(getattr(self, "deleg", {}).items()):
-                if d.get("cancelled"):
-                    continue
-                d["cancelled"] = True
-                for k in ("idle_timer", "progress_timer"):
-                    tm = d.get(k)
-                    if tm is not None:
-                        try: tm.cancel()
-                        except Exception: pass  # noqa: BLE001
-                        d[k] = None
-                if d.get("call_id"):
-                    await self.engine.tool_result(d["call_id"], "用户打断了这一轮，这件事不用再说了。", speak=False)
-                    log.info("session %s delegation %s cancelled by client", self.id, did)
+            for call_id, did in calls.items():
+                await self._interrupt_call(call_id, did)
         elif t == "session.say":                    # 设备 SPEAK（11-28 移植自 live_v3）：用会话音色原样念
             text = str(ev.get("text") or "").strip()[:2000]; eid = ev.get("event_id")
             say = getattr(self.engine, "say", None)
@@ -532,6 +518,55 @@ class LiveSession:
             await self.close("close_requested")
         else:
             await self.error("invalid_request_error", f"Unknown event type: {t!r}")
+
+    async def _interrupt_call(self, call_id, did=None) -> None:
+        if call_id and not self.closed:
+            await self.engine.tool_result(call_id, "用户打断了这一轮，这件事不用再说了。", speak=False)
+            log.info("session %s delegation %s cancelled by client", self.id, did or call_id)
+
+    def _start_deleg(self, coro, call_id=None) -> None:
+        task = asyncio.create_task(coro)
+        self._delegating[task] = call_id
+        task.add_done_callback(lambda t: self._delegating.pop(t, None))
+
+    def _schedule_deleg(self, did, key, delay, callback) -> None:
+        d = self.deleg[did]
+        if d.get(key) is not None:
+            d[key].cancel()
+
+        def fire():
+            if self.closed or d.get("cancelled"):
+                return
+            # Cancelling the timer no longer stops the update once this callback has run.
+            task = asyncio.create_task(callback(did))
+            tasks = d.setdefault("tasks", set())
+            tasks.add(task)
+            task.add_done_callback(tasks.discard)
+
+        d[key] = asyncio.get_running_loop().call_later(delay, fire)
+
+    def _cancel_deleg(self, d) -> None:
+        d["cancelled"] = True
+        for key in ("timer", "idle_timer", "progress_timer", "short_timer", "merge_timer"):
+            if d.get(key) is not None:
+                d[key].cancel()
+                d[key] = None
+        for task in d.get("tasks", ()):
+            task.cancel()
+
+    def _cancel_delegations(self) -> dict:
+        """Stop pending work and return the calls that need a silent result on client interruption."""
+        calls = {}
+        for task, call_id in self._delegating.items():
+            if task.cancel() and call_id:
+                calls[call_id] = None  # a tool call waiting for ASR may not have a delegation id yet
+        self._delegating.clear()
+        for did, d in self.deleg.items():
+            if not d.get("cancelled"):
+                self._cancel_deleg(d)
+                if d.get("call_id"):
+                    calls[d["call_id"]] = did
+        return calls
 
     async def _flush_deleg(self, did: str) -> None:
         if DELEG_MODE == "model":
@@ -614,21 +649,17 @@ class LiveSession:
             d["working"] = True
             if d.get("progress_timer") is None and not d.get("progress_spoken"):
                 wait = max(0.0, d["t0"] + PROGRESS_AFTER_S - time.monotonic())
-                d["progress_timer"] = asyncio.get_running_loop().call_later(wait, lambda: asyncio.ensure_future(self._progress(did)))
+                self._schedule_deleg(did, "progress_timer", wait, self._progress)
         com = "".join(c for k, c in chunks if k == "commentary").strip()
         if com and (len(com) >= RESULT_MIN_CHARS or was_working):
             if not d.get("working"):
                 await self._result(did, chunks)
             else:                                                # multi-stage backend: it may still add to / correct this
                 d.setdefault("res", []).extend(chunks)           # ("让我重新查一下…" then the real answer) -> merge into one reply
-                if d.get("merge_timer") is not None:
-                    d["merge_timer"].cancel()
-                d["merge_timer"] = asyncio.get_running_loop().call_later(RESULT_MERGE_S, lambda: asyncio.ensure_future(self._merged(did)))
+                self._schedule_deleg(did, "merge_timer", RESULT_MERGE_S, self._merged)
         elif com:                                                # short and the backend hasn't shown it is still working
             held.extend(chunks)
-            if d.get("short_timer") is not None:
-                d["short_timer"].cancel()
-            d["short_timer"] = asyncio.get_running_loop().call_later(SHORT_WAIT_S, lambda: asyncio.ensure_future(self._short_done(did)))
+            self._schedule_deleg(did, "short_timer", SHORT_WAIT_S, self._short_done)
             log.info("delegation %s: short commentary held (%d chars)", did, len(com))
         else:
             held.extend(chunks)
@@ -789,7 +820,7 @@ class LiveSession:
         while not self.closed:
             e = await q.get(); t = e["t"]
             if t in ("audio", "text"):
-                if getattr(self, "cancel_gate", False):
+                if self.cancel_gate:
                     continue
                 rid = e.get("rid") or self.cur_rid or ("r_" + uuid.uuid4().hex[:10])
                 if rid in getattr(self, "hard_dropped", ()):              # 数字守卫截掉的回复：引擎还在往下说，整条都不播（Claude 11-14）
@@ -821,7 +852,7 @@ class LiveSession:
                         if not hasattr(self, "hard_dropped"): self.hard_dropped = set()
                         self.hard_dropped.add(rid)
                         log.warning("session %s refuse-guard: reply %r refuses a device action -> drop + delegate", self.id, r["text"][-40:])
-                        asyncio.create_task(self._num_guard_deleg(time.monotonic()))
+                        self._start_deleg(self._num_guard_deleg(time.monotonic()))
             elif t == "done":
                 rid = e.get("rid") or self.cur_rid
                 if rid in self.resp:
@@ -829,8 +860,8 @@ class LiveSession:
                     self.resp[rid]["done"] = True; self.resp[rid]["edone"] = True
                     self.resp[rid]["prev_done_t"] = getattr(self, "last_done_t", 0.0)
                     self.last_done_t = time.monotonic()
-                    if SAY_GUARD:
-                        asyncio.create_task(self._say_guard(self.resp[rid]))
+                    if SAY_GUARD and not self.cancel_gate:
+                        self._start_deleg(self._say_guard(self.resp[rid]))
                 if rid == self.cur_rid:
                     self.cur_rid = None
             elif t == "cancel":
@@ -843,6 +874,9 @@ class LiveSession:
                     if not self.play: self.play_buf = np.zeros(0, np.int16)
                     log.info("session %s reply %s cancelled by the engine: its playback dropped", self.id, rid)
             elif t == "tool_call":
+                if self.cancel_gate:  # the interrupted turn's tool call can arrive while engine.cancel() is in flight
+                    self._start_deleg(self._interrupt_call(e.get("call_id")))
+                    continue
                 if self.cur_rid in self.resp:
                     self.resp[self.cur_rid]["called"] = True
                 if e.get("name") != "delegate":
@@ -856,7 +890,7 @@ class LiveSession:
                     task_ = (("".join(said_) + "（" if said_ else "") + f"{e.get('name')} {json.dumps(args_, ensure_ascii=False)}" + ("）" if said_ else "")).strip()
                     log.warning("session %s talker called unknown tool %s -> delegating %r", self.id, e.get("name"), task_)
                     e = dict(e, name="delegate", arguments={"task": task_})
-                asyncio.create_task(self._delegate(e))           # never block the audio path while the transcript finishes
+                self._start_deleg(self._delegate(e), e.get("call_id"))  # never block the audio path while the transcript finishes
             elif t == "error":
                 log.warning("session %s engine: %s", self.id, e.get("message"))
                 if "closed" in (e.get("message") or ""):
@@ -910,7 +944,7 @@ class LiveSession:
             log.warning("session %s num-guard: reply %r states live numbers while the delegation is still pending -> drop", self.id, r["text"][-40:])
             return
         log.warning("session %s num-guard: reply %r states live numbers without a delegate call -> drop + delegate", self.id, r["text"][-40:])
-        asyncio.create_task(self._num_guard_deleg(now))
+        self._start_deleg(self._num_guard_deleg(now))
 
     async def _num_guard_deleg(self, t_guard: float) -> None:
         task = self._cut_user()                                   # 用户这句话的转写可能还没出来：等它，再按这句话委派
@@ -964,7 +998,7 @@ class LiveSession:
             pass
         self.deleg[did] = {"call_id": e["call_id"], "chunks": [], "timer": None, "task": what, "t0": time.monotonic(), "talker_said": talker_said}
         if DELEG_MODE == "model":
-            self.deleg[did]["idle_timer"] = asyncio.get_running_loop().call_later(IDLE_UPDATE_S, lambda: asyncio.ensure_future(self._idle_update(did)))
+            self._schedule_deleg(did, "idle_timer", IDLE_UPDATE_S, self._idle_update)
         await self.send({"type": "session.delegation.created", "offset_ms": self.timeline_ms,
                          "delegation": {"id": did, "type": "delegation", "target": "client", "task": what, "talker_said": talker_said}})
         log.info("session %s delegation %s task=%r", self.id, did, what)
@@ -1061,16 +1095,18 @@ class LiveSession:
     async def close(self, reason: str) -> None:
         if getattr(self, "echo", None) is not None and self.echo.n_frames:
             log.info("session %s echo gate final: %s", self.id, self.echo.summary())
-        if self.closed:
+        if self.closing:  # send() also sets closed when the socket is gone
             return
-        self.closed = True
+        self.closing = self.closed = True
+        self._cancel_delegations()
         SESSIONS.pop(self.id, None)
         if getattr(self, "lease", None) is not None:              # 12-03 统一调度：归还位置
             asyncio.ensure_future(self.lease.release()); self.lease = None
         if getattr(self, "eng_i", None) is not None:              # 先减负载计数（Claude 11-17：放在后面会被 CancelledError 跳过，计数只增不减）
             ENG_LOAD[self.eng_i] = max(0, ENG_LOAD.get(self.eng_i, 0) - 1); self.eng_i = None
         for t in self.tasks:
-            t.cancel()
+            if t is not asyncio.current_task():  # _engine_events can be the caller
+                t.cancel()
         try:
             await self.ws.send(json.dumps({"type": "session.closed", "reason": reason, "event_id": "ev_" + uuid.uuid4().hex[:12],
                                            "session": {"id": self.id, "status": "closed", "model": self.model, "expires_at": 0}}))
