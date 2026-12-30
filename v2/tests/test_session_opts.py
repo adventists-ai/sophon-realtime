@@ -26,11 +26,12 @@ class EngineOpts(unittest.TestCase):
         self.assertEqual(self.f(None, {"twait": 1.0}), {"twait": 1.0})
 
     def test_values_and_clamps(self):
-        o = self.f({"long_hold": 0, "twait": 1.2, "fallback": 0.1, "vad_k": 99, "direct_tools": ["answer_confirmation", "stop_task", 3, " "],
+        o = self.f({"long_hold": 0, "look_thr": 3, "twait": 1.2, "fallback": 0.1, "vad_k": 99, "direct_tools": ["answer_confirmation", "stop_task", 3, " "],
                     "fill_once": True, "dedupe": False, "tool_first": False})
         self.assertIs(o["tool_first"], False)
         self.assertEqual(o["long_hold"], 0.0)
         self.assertEqual(o["twait"], 1.2)
+        self.assertEqual(o["look_thr"], 1.0)
         self.assertEqual(o["fallback"], 0.5)
         self.assertEqual(o["vad_k"], 8.0)
         self.assertEqual(o["direct_tools"], {"answer_confirmation", "stop_task"})
