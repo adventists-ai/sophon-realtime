@@ -10,8 +10,8 @@ Code only: the weights are those of v2.0.3. Changed: this repository, and the ru
 The MLX and GGUF packages have engines of their own and do not make the listener's sounds yet.
 
 - **The listener's sounds** (`BACKCHANNEL`). When you only pause between two sentences, the model makes a short sound it writes itself
-  ("Mm-hm", "Okay", "Oh no") instead of starting its reply; the reply waits 0.75–1.1 s and goes on from the sound. Off in the engine; the packages take
-  the setting from `v2/release.env`. With more than `BC_MAX_TALKING` (4) people talking at once it switches itself off.
+  ("Mm-hm", "Okay", "Oh no") instead of starting its reply; the reply waits 0.75–1.1 s and goes on from the sound. **On in the packages**
+  (`v2/release.env`; `BACKCHANNEL=0 bash serve.sh …` turns it off), off when `v2/engine/gateway.py` is started by itself. With more than `BC_MAX_TALKING` (4) people talking at once it switches itself off.
   Replayed game sessions (synthetic speech, one H100), off → on:
 
   | sessions at once | replies that start while the user is still talking | first sound after an instruction | reply to an instruction | reply to a question |
@@ -20,6 +20,8 @@ The MLX and GGUF packages have engines of their own and do not make the listener
   | 4 (107 lines) | 51 → 8 | 0.80 → 0.57 s | 0.80 → 1.00 s | 0.68 → 0.72 s |
 
   Big Bench Audio, 400 questions, rule-based scoring with every disagreement read by hand: 390 right with the sounds, 390 without.
+  Real users of our demo, split by session (86 with, 80 without): first sound 0.56 / 0.51 s median, 0.92 / 1.02 s at p90; replies interrupted 41% / 38%; no missed answers in either.
+  Known: 8 of 136 sounds were in another language than the talk around them (an English "Mm-hm" in a Chinese one).
   Each sound is a response of its own with `metadata: {"backchannel": true}`; a client that counts or transcribes replies should skip those. A session turns
   them off with `extra_body: {"engine": {"backchannel": false}}`. The Live gateway does so for its sessions.
 - **The packages run the same runtime as this repository.** `gateway.py` in the packages now starts `v2/engine/gateway.py` with the settings in `v2/release.env`
@@ -28,6 +30,17 @@ The MLX and GGUF packages have engines of their own and do not make the listener
   Settings that differ from the v2.0.3 packages: `VAD_K` 3.5 → 4, `FILL_HIST=0`, `FILL_ONCE=1`, `META_CUT=1`.
 - **`TOOL_FIRST=1`** (new switch, off in the engine, on in the packages): with tools declared the engine says nothing until the model has decided, as the packages did before.
   Without it, Live sessions with a character prompt refused lookups ("I can't check live weather") and did not say the result. 10 Live cases (7 lookups, 3 chats): all 7 results are said.
+- **`TOOL_QUICK=1`** (new switch, off in the engine, on in the packages): with tools declared the reply no longer waits for the whole thought. The model first sorts the request with one letter,
+  asked while the turn is being decided (about 0.1 s): it can be answered right away, one of the tools does it, or nothing here can do it. The reply starts at once in all three cases, in the last two with
+  its first words given ("Let me …", "I can't …"), and the speaker is told which tools there are. 84 requests, four tools, package 29B on one H100, 3 sessions at a time:
+
+  | | first sound, median | over 2 s | wrong openings (claims to do what it cannot, makes it up, or refuses what it then does) |
+  |---|---|---|---|
+  | thinks first (packages so far) | 2.48 s | 57 | 1 |
+  | speaks at once (engine default) | 0.60 s | 21 | 14 |
+  | `TOOL_QUICK=1` | 0.64 s | 6 | 0 |
+
+  A result that comes after a finished opening line ("Let me check the news.") is always told. Live: "I'll check" no longer counts as having told the result.
 - **24 GB cards: the speech model starts again.** `serve.sh` wrote 0.083317 instead of 0.1417 as the memory share of the speech model's first stage on a 24 GB card with the
   4-bit defaults (reported with the fix by LuckyStep on Hugging Face).
 - **Session options and plain chat** (#62): `extra_body.engine` sets `long_hold`, `twait`, `fallback`, `vad_k`, `direct_tools`, `fill_once`, `fill_hist`, `meta_cut` and

@@ -329,7 +329,7 @@ DIRECT_TOOLS = set(x.strip() for x in E("DIRECT_TOOLS", "delegate").split(",") i
 # 12-18 (SGLive): engine options per session, so one deployment serves clients that need different turn-taking / tool settings.
 # session.update {session: {extra_body: {engine: {...}}}}; a key that is not given keeps the process setting (the env var), out-of-range values are clamped.
 OPT_NUM = {"long_hold": (0.0, 2.0), "twait": (0.3, 90.0), "fallback": (0.5, 4.0), "vad_k": (1.5, 8.0)}
-OPT_BOOL = ("fill_once", "fill_hist", "meta_cut", "dedupe", "backchannel", "tool_first")
+OPT_BOOL = ("fill_once", "fill_hist", "meta_cut", "dedupe", "backchannel", "tool_first", "tool_quick")
 BC_SESSION_OPT = E("BC_SESSION_OPT", "0") == "1"   # 1 = a session may set "backchannel" itself; 0 = BACKCHANNEL decides, and a session may only turn the sounds off
 def engine_opts(eo, old=None):
     """eo: the client's extra_body.engine dict. Returns the session's option dict (old updated); unknown keys and bad values are ignored."""
@@ -363,6 +363,31 @@ LSTRIP = re.compile(r"^[\s。，、,.!！?？;；:：…]+")
 TQUIET = float(E("TQUIET", "0.3"))   # tool mode: no tool call by the time the opening clause has played + TQUIET s -> go on speaking (-1: always wait for the thought, as v2gw_t5)
 PROG_SAY_S = float(E("PROG_SAY_S", "8")); SAY_TAIL = float(E("SAY_TAIL", "1.2")); PAD_MAX = float(E("PAD_MAX", "0"))   # unified engine: default 0 = v2gw-1.0.1 behaviour; v2h deployments set PAD_MAX=0.8   # tool mode: after this many seconds of silence while waiting for a result, say one short "still working" line (0 = never)
 TOOL_FIRST = E("TOOL_FIRST", "0") == "1"   # 1 = with tools declared nothing is said until the thinker has decided; a call is announced with one fixed line (TFILL) and the answer goes on from the result (the packages up to v2.0.3 worked this way). 0 = the speaker opens the reply while the thinker decides. A session chooses with extra_body.engine.tool_first; one that sets silent_tools (SGLive: the model words its own "On it") gets 0 unless it asks
+# TOOL_QUICK=1 (used where TOOL_FIRST is): the model does not wait for the whole thought, it first sorts the request with one letter (about 0.1 s, asked of the thinker
+# while the turn is being decided): A = can be answered right away, B = one of the declared tools does it, C = nothing here can do it. A starts at once; for B and C the
+# speaker is given its first words (TOOL_START) and what the tools are, and starts at once too. No clear letter: the reply waits for the thought, as without it.
+TOOL_QUICK = E("TOOL_QUICK", "0") == "1"
+TOOL_Q = open(os.path.join(HERE, "prompts", "tool_quick.txt"), encoding="utf-8").read().strip()
+TOOL_START = {"zh": {"B": "我帮你", "C": "我没法"}, "en": {"B": "Let me", "C": "I can't"}}
+TOOL_NOTE = {"zh": ("【工具】后台会替你调用下面这些工具：\n%s\n用户要的事能用其中某个工具办时：只用一句很短的话说你正在查或正在办（说出具体查什么），不要说你查不了，也不要猜结果；结果出现在你的思考里以后再说。"
+                    "\n上面没有工具能办的事：直接说你现在做不到，绝不能假装正在做或已经做了，也不要编内容。\n其他聊天和常识问题照常直接回答，不要提工具。"),
+             "en": ("[Tools] These tools are called for you in the background:\n%s\nIf one of them can do what the user asks: say in one very short sentence what you are checking or doing. Do not say that you cannot, and do not guess the result; tell it once it is in your thoughts."
+                    "\nIf none of them can do it: say plainly that you can't do that. Never pretend that you are doing it or have done it, and never make up content.\nAnswer all other talk and general knowledge directly, without mentioning tools.")}
+TOOL_NONE = {"zh": "用户这次要的事，你没有任何工具能办到。第一句就用自己的话老实说这件事你现在做不到，再给一个他自己能用的办法。不能说正在做、马上做或已经做了，也不能答应帮他做别的你没有工具能做的事。",
+             "en": "No tool of yours can do what the user asks this time. In the first sentence say in your own words that you can't do it, then give one way they can do it themselves. Never say that you are doing it, will do it or have done it, and offer nothing that no tool of yours can do."}
+TOOL_TELL = {"zh": "工具的结果已经在你的思考里，用户还没有听到。现在用一两句话把结果告诉他，不要重复刚才那句开场。",
+             "en": "The tool's result is in your thoughts now and the user has not heard it. Tell it in one or two sentences; do not repeat your opening line."}
+SILENT_END = "\nConclusion: this was handled in the background and needs no words; say nothing more."
+def tool_lines(tools): return "\n".join("- %s: %s" % (f.get("name"), (f.get("description") or "").strip().split("\n")[0][:160]) for f in ((x.get("function") or {}) for x in tools or []))
+async def tool_letter(s, hist, a64, tools, sysp=""):
+    """A / B / C, or "?" when the model gives no clear letter. Asked the way DuplexJev is trained to answer: the audio, then a question with lettered options; the conversation so far is one line of text"""
+    head, q = TOOL_Q.split("\n===\n")
+    head = head.replace("{tools}", tool_lines(tools)).replace("{instructions}", (sysp or "").strip()[:6000] or "(none)")
+    ago = " / ".join(("user: %s; " % h["user"]["text"][:120] if isinstance(h.get("user"), dict) and h["user"].get("text") else "") + "assistant: " + " ".join((h.get("text") or "").split())[-200:] for h in hist[-2:])
+    j = await post(s, dict(model=LM, temperature=0, max_tokens=1, logprobs=True, top_logprobs=20, chat_template_kwargs={"enable_thinking": False}, messages=[{"role": "system", "content": head},
+                           {"role": "user", "content": ([{"type": "text", "text": "The conversation just before: %s\n\n" % ago}] if ago else []) + [{"type": "text", "text": "The user said: "}] + UC(a64) + [{"type": "text", "text": "\n\n" + q}]}]))
+    top = letters(j); p = {c: math.exp(top.get(c, -99)) for c in "ABC"}; c = max(p, key=p.get)
+    return c if p[c] > 0.4 else "?"
 TFILL = {"en": E("TOOL_FILL_EN", "Let me check."), "zh": E("TOOL_FILL_ZH", "我查一下。")}   # "" = no line
 PROG_SAY = {"zh": E("PROG_SAY_ZH", "稍等一下，我这边还在处理。"), "en": E("PROG_SAY_EN", "Just a moment, I'm still on it.")}
 TGUIDE = {"zh": ("\n\n【本次运行方式】开场的那句过渡语（“好嘞”“我查一下”之类）由语音模块替你说，你不用写、也不用考虑要不要先说。"
@@ -522,7 +547,7 @@ async def thinker_tools(s, hist, a64, st):
             if handed and handed == len(calls[:2]): st["text"] = st["base"].strip(); break
             st["text"] = st["base"].strip(); msgs += tmsgs; st["tool_msgs"] += tmsgs
             if direct == "silent":
-                st["text"] += "\nConclusion: this was handled in the background and needs no words; say nothing more."; break
+                st["text"] += SILENT_END; break
             if direct:
                 st["text"] += "\nConclusion: tell the user what the result above says, in the session's language, keeping its facts, numbers and names."; break
     except asyncio.CancelledError: raise
@@ -728,7 +753,10 @@ class Sess:
         if SPEAK_X: sysp = sysp + "\n\n" + SPEAK_X
         if self.notes: sysp = sysp + "\n\n" + "\n".join(self.notes[-3:])
         _TS[0] += 1; st = dict(text="", ntok=0, closed=False, done=False, cut=False, sid="t%d" % _TS[0], emit=((lambda e: self.send(**e)) if (getattr(self, "tev", False) or os.environ.get("THOUGHT_EVENTS") == "1" or self.tools) else None)); tk = None; said = r.get("resume_said", ""); info = dict(ev="reply", resumed=bool(r.get("resume_said"))); tts = None; rid = None; sent = 0.0
-        st.update(announce=asyncio.Event() if self.tools and self.opt("tool_first", TOOL_FIRST and not self.opt("silent_tools", ())) else None, base="", calls=[], tool_msgs=[], pending=self.pending, open_calls=self.open_calls, silent=self.silent, says=self.says, reuse=self.call_reuse, emit_std=True, tools=self.tools or None, sysp=sysp, lang=self.lang, released=r["ev"], direct_tools=self.opt("direct_tools", DIRECT_TOOLS), silent_tools=self.opt("silent_tools", set()))
+        tfirst = bool(self.tools) and self.opt("tool_first", TOOL_FIRST and not self.opt("silent_tools", ()))
+        quick = asyncio.create_task(tool_letter(s, hist, a64, self.tools, sysp)) if tfirst and self.opt("tool_quick", TOOL_QUICK) else None
+        st.update(announce=asyncio.Event() if tfirst else None, base="", calls=[], tool_msgs=[], pending=self.pending, open_calls=self.open_calls, silent=self.silent, says=self.says, reuse=self.call_reuse, emit_std=True, tools=self.tools or None, sysp=sysp, lang=self.lang, released=r["ev"], direct_tools=self.opt("direct_tools", DIRECT_TOOLS), silent_tools=self.opt("silent_tools", set()))
+        if quick is not None: sysp = ((sysp or "") + "\n\n" + TOOL_NOTE.get(self.lang, TOOL_NOTE["en"]) % tool_lines(self.tools)).strip()   # the speaker never sees the tools' schemas: it is told what there is
         tsrc = self.tsysp or self.sysp   # the thinker's own instructions (extra_body.think_instructions) if given, else the speaker's
         if THINK_PERSONA and tsrc: st["tsys"] = [{"role": "system", "content": tsrc + ("\n\n" + ABOUT_REF if ABOUT_REF else "")}]
         elif BARE_DEFAULT: st["tsys"] = []
@@ -823,9 +851,10 @@ class Sess:
                 """One clause of the speaker, streamed into the talker while it is written. Returns (text, eos, spoken here?).
                 Guards: a clause that trips a guard before any of it went to the talker is not spoken (the caller holds it, as before). If the guard trips
                 after its first words are already on their way, the clause stops in front of the guarded word and the caller buys time from there."""
-                msgs = ([{"role": "system", "content": sysp}] if sysp else []) + hist_msgs(hist, False) + [{"role": "user", "content": UC(a64)}, {"role": "assistant", "reasoning": reasoning, "content": lead_in(said_)}]
+                op = box.get("open", "") if not said_.strip() else ""   # TOOL_QUICK: the first words of the reply
+                msgs = ([{"role": "system", "content": sysp}] if sysp else []) + hist_msgs(hist, False) + [{"role": "user", "content": UC(a64)}, {"role": "assistant", "reasoning": reasoning, "content": lead_in(said_ + op)}]
                 body = dict(model=(SPKV.get() or SPK), messages=msgs, temperature=0, max_tokens=max_new, stream=True, add_generation_prompt=False, chat_template_kwargs={"enable_thinking": False, "prefill_last": True})
-                txt = ""; eos = False; on = False; blocked = False; cur = ""; m = None; base = box["text"]
+                txt = op; eos = False; on = False; blocked = False; cur = ""; m = None; base = box["text"]
                 async with s.post(U, json=body) as resp:
                     async for line in resp.content:
                         x = line.decode().strip()
@@ -838,7 +867,7 @@ class Sess:
                             if c.get("finish_reason") == "stop": eos = True
                         if box.get("lstrip"): txt = LSTRIP.sub("", txt)   # the first words of a new response (after a tool call) never start with the previous sentence's punctuation
                         lead = len(txt) - len(txt.lstrip()); m = cutm(txt, lead, MINW if said_.strip() else FMINW)
-                        cur = txt[: m.end()] if m else txt; g = guard_hit(cur, bool(self.tools)) if glive() else None
+                        cur = txt[: m.end()] if m else txt; g = guard_hit(cur, bool(self.tools) and not box.get("cannot")) if glive() else None
                         if self.tools:   # tool markup is never spoken, whether or not the guards are live
                             tm = tool_mark(cur, self.tools)
                             if tm is not None and (g is None or tm < g): g = tm; info["tool_mark_cut"] = 1
@@ -847,7 +876,7 @@ class Sess:
                             elif not blocked and (m is not None or not glive() or not WHOLE_G) and cs_first(CLEAN(cur), bool(m)) is not None:   # WHOLE_G: while the guards are live (thought not complete) a clause is checked whole before any of it is spoken, as before; character streaming starts once the thought is in
                                 if not started:
                                     if not await ready(): return "", False, "again"
-                                    await start(); g = guard_hit(cur, bool(self.tools)) if glive() else None
+                                    await start(); g = guard_hit(cur, bool(self.tools) and not box.get("cannot")) if glive() else None
                                 if g is None: on = await u_set(JOIN(base, CLEAN(cur)), bool(m))
                                 else: blocked = True
                         elif g is not None:
@@ -868,6 +897,13 @@ class Sess:
             for i in range(80):
                 spoke = False; box["heard"] = r.get("heard")
                 while self.saying: await asyncio.sleep(0.03)   # a say (device cue) is playing: wait for it
+                if st.get("announce") is not None and lvl == 1 and not started and not said and "tool_first" not in info and quick is not None and "quick" not in info:
+                    try: info["quick"] = await asyncio.wait_for(asyncio.shield(quick), 1.5)
+                    except Exception: info["quick"] = "?"
+                    info["t_quick"] = round(time.monotonic() - r["t0"], 3)
+                    if info["quick"] in ("A", "B", "C"):
+                        box["open"] = TOOL_START.get(self.lang, TOOL_START["en"]).get(info["quick"], ""); info["tool_first"] = False; st["announce"].set()
+                        if info["quick"] == "C": box["cannot"] = True; sysp += "\n\n" + TOOL_NONE.get(self.lang, TOOL_NONE["en"])   # it says so at once: the guard that holds back refusals is for calls that may still come
                 if st.get("announce") is not None and lvl == 1 and not started and not said and "tool_first" not in info:
                     while not tdone() and not st.get("calling"): await asyncio.sleep(0.03)
                     info["tool_first"] = bool(st.get("calling")); fl = TFILL.get(self.lang, TFILL["en"])
@@ -900,6 +936,7 @@ class Sess:
                         await seg_close()   # rel6: the speech model would sit without text until the next clause is written: close the synthesis instead (a starved model drops or garbles the text that follows)
                     while buf_end is not None and buf_end - time.monotonic() > LEAD: await asyncio.sleep(0.02)
                 seen = st["ntok"]; is_fill = False
+                if st["calls"] and tdone(): box.setdefault("at", len(said))   # what had been said when the result came
                 if st.get("say_direct") and tdone():   # v2h: the back office's script (handoff 【说】) is said verbatim, a sentence per clause (long scripts: SEG_MAX segments)
                     sd = st.pop("say_direct").strip()
                     if not re.search(r"[。！？.!?…]$", sd): sd += "。" if self.lang == "zh" else "."
@@ -919,6 +956,9 @@ class Sess:
                 if not txt.strip() and not started and r.get("heard") and not box.get("told"):
                     # after the sound alone the speaker takes the turn for done: it is told what it said instead of writing on from it
                     box["told"] = True; sysp = (sysp or "") + f"\n\nWhile the user was speaking you already said: {r['heard']} Now go on with the reply itself; do not acknowledge again and do not repeat it."; continue
+                if not txt.strip() and quick is not None and box.get("at") == len(said) and not box.get("tell") and not st["text"].endswith(SILENT_END):
+                    # TOOL_QUICK: "Let me check the news." is a whole sentence, so the speaker can take its reply for finished when the result comes: it is told once that the user is still waiting for it
+                    box["tell"] = True; info["tell"] = 1; sysp = (sysp or "") + "\n\n" + TOOL_TELL.get(self.lang, TOOL_TELL["en"]); continue
                 if not txt.strip() and not started and nempty < 3:
                     # The speaker wrote nothing as its very first clause (seen with early speculation: the audio stops right after a word). This is not an answer:
                     # wait until the turn is really taken, give the thought a moment, and write again. A reply that never started is never reported as completed.
@@ -932,7 +972,7 @@ class Sess:
                         while not tdone() and time.monotonic() - t_h < END_MAX: await asyncio.sleep(0.05)
                         info["endwait_s"] = round(time.monotonic() - t_h, 2); continue
                     break
-                if not spoke and HOLDC and lvl == 1 and not held and not (st["done"] or st["closed"]) and (CONC.search(txt) or (VG and VERD.search(txt)) or (VGN and NUMW.search(txt)) or (self.tools and TOOLNEG.search(txt))):
+                if not spoke and HOLDC and lvl == 1 and not held and not (st["done"] or st["closed"]) and (CONC.search(txt) or (VG and VERD.search(txt)) or (VGN and NUMW.search(txt)) or (self.tools and not box.get("cannot") and TOOLNEG.search(txt))):
                     # the speaker reached its conclusion sentence before the thinking has finished: it does not say it yet. First it buys time out loud (a short filler it writes itself),
                     # then, if the thought is still not complete, it waits at most HOLD_MAX seconds and writes the sentence again with the thought it has by then.
                     # audio is still playing: wait for the thought in silence first; the filler is only for when the voice would otherwise stop
@@ -951,7 +991,7 @@ class Sess:
                             await seg_close(); t_h = time.monotonic(); held = True
                             while not (st["done"] or st["closed"]) and time.monotonic() - t_h < HOLD_MAX: await asyncio.sleep(0.05)
                             info["held_s"] = round(time.monotonic() - t_h, 2); continue
-                        if CONC.search(txt) or (VG and VERD.search(txt)) or (VGN and NUMW.search(txt)) or (self.tools and TOOLNEG.search(txt)): continue
+                        if CONC.search(txt) or (VG and VERD.search(txt)) or (VGN and NUMW.search(txt)) or (self.tools and not box.get("cannot") and TOOLNEG.search(txt)): continue
                     else:
                         await seg_close(); t_h = time.monotonic(); held = True
                         while not (st["done"] or st["closed"]) and not (self.tools and st["calls"]) and time.monotonic() - t_h < (self.opt("twait", TWAIT) if self.tools else HOLD_MAX): await asyncio.sleep(0.05)
@@ -1008,6 +1048,7 @@ class Sess:
             info.update(status="error", err=repr(e)[:300])
             if rid: await self.send(type="response.done", response={"id": rid, "status": "failed"})
         finally:
+            if quick is not None and not quick.done(): quick.cancel()
             if tk is not None and not tk.done(): tk.cancel()
             try:
                 if box["pt"] is not None and not box["pt"].done(): box["pt"].cancel()
