@@ -25,9 +25,10 @@ class WS:
     async def send_str(self, x): self.out.append(json.loads(x))
 
 
-def run(oai):
+def run(oai, sgl=False):
     se = types.SimpleNamespace(ws=WS())
     if oai: se.oai = True
+    if sgl: se.sgl = True
     send = _send()
     pcm = base64.b64encode(np.zeros(240, "<i2").tobytes()).decode()
     async def go():
@@ -50,6 +51,10 @@ class OAIEvents(unittest.TestCase):
         ids = {e.get("item_id") for e in out if e.get("response_id")}
         self.assertEqual(ids, {"item_r1"})
         self.assertEqual(out[1]["delta"], "Hello there.")
+
+    def test_sglang_client_gets_the_text_once(self):
+        ty = [e["type"] for e in run(True, True)]
+        self.assertIn("response.output_audio_transcript.delta", ty); self.assertNotIn("response.output_text.delta", ty)
 
     def test_other_sessions_unchanged(self):
         out = run(False)

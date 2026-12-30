@@ -319,12 +319,17 @@ TOOL_ROUNDS, TOOL_WAIT, TBUD, TWAIT = int(E("TOOL_ROUNDS", "4")), float(E("TOOL_
 # The result comes back as a session event at any time (before, during or after the reply, or after the user spoke again) and is said then.
 # Before: the thought awaited the result inside its coroutine, so when the user spoke and the thought was cancelled, a result arriving later was dropped.
 TOOLS_ASYNC = E("TOOLS_ASYNC", "0") == "1"
+def drop_used_calls(reuse, st, completed=False):
+    """A call is reused only by the reply that replaces a cut one. Its answer is spent once the reply that has it was said to the end (completed=True),
+    or once another reply makes a different call (the world has moved on: "close the hatch", "open it", "close the hatch" is three actions)."""
+    for k, v in list(reuse.items()):
+        if v[1].done() and (v[0] in {c["call_id"] for c in st["calls"]} if completed else v[3] is not st): del reuse[k]
 CALL_REUSE_S = float(E("CALL_REUSE_S", "30"))   # a call (same tool, same arguments) still waiting from a reply the user cut is reused by the next reply
 DIRECT_TOOLS = set(x.strip() for x in E("DIRECT_TOOLS", "delegate").split(",") if x.strip())
 # 12-18 (SGLive): engine options per session, so one deployment serves clients that need different turn-taking / tool settings.
 # session.update {session: {extra_body: {engine: {...}}}}; a key that is not given keeps the process setting (the env var), out-of-range values are clamped.
 OPT_NUM = {"long_hold": (0.0, 2.0), "twait": (0.3, 90.0), "fallback": (0.5, 4.0), "vad_k": (1.5, 8.0)}
-OPT_BOOL = ("fill_once", "fill_hist", "meta_cut", "dedupe", "backchannel")
+OPT_BOOL = ("fill_once", "fill_hist", "meta_cut", "dedupe", "backchannel", "tool_first")
 BC_SESSION_OPT = E("BC_SESSION_OPT", "0") == "1"   # 1 = a session may set "backchannel" itself; 0 = BACKCHANNEL decides, and a session may only turn the sounds off
 def engine_opts(eo, old=None):
     """eo: the client's extra_body.engine dict. Returns the session's option dict (old updated); unknown keys and bad values are ignored."""
@@ -357,7 +362,7 @@ def raw_body(body, lm):
 LSTRIP = re.compile(r"^[\s。，、,.!！?？;；:：…]+")
 TQUIET = float(E("TQUIET", "0.3"))   # tool mode: no tool call by the time the opening clause has played + TQUIET s -> go on speaking (-1: always wait for the thought, as v2gw_t5)
 PROG_SAY_S = float(E("PROG_SAY_S", "8")); SAY_TAIL = float(E("SAY_TAIL", "1.2")); PAD_MAX = float(E("PAD_MAX", "0"))   # unified engine: default 0 = v2gw-1.0.1 behaviour; v2h deployments set PAD_MAX=0.8   # tool mode: after this many seconds of silence while waiting for a result, say one short "still working" line (0 = never)
-TOOL_FIRST = E("TOOL_FIRST", "0") == "1"   # 1 = with tools declared nothing is said until the thinker has decided; a call is announced with one fixed line (TFILL) and the answer goes on from the result (the packages up to v2.0.3 worked this way). 0 = the speaker opens the reply while the thinker decides
+TOOL_FIRST = E("TOOL_FIRST", "0") == "1"   # 1 = with tools declared nothing is said until the thinker has decided; a call is announced with one fixed line (TFILL) and the answer goes on from the result (the packages up to v2.0.3 worked this way). 0 = the speaker opens the reply while the thinker decides. A session chooses with extra_body.engine.tool_first; one that sets silent_tools (SGLive: the model words its own "On it") gets 0 unless it asks
 TFILL = {"en": E("TOOL_FILL_EN", "Let me check."), "zh": E("TOOL_FILL_ZH", "我查一下。")}   # "" = no line
 PROG_SAY = {"zh": E("PROG_SAY_ZH", "稍等一下，我这边还在处理。"), "en": E("PROG_SAY_EN", "Just a moment, I'm still on it.")}
 TGUIDE = {"zh": ("\n\n【本次运行方式】开场的那句过渡语（“好嘞”“我查一下”之类）由语音模块替你说，你不用写、也不用考虑要不要先说。"
@@ -486,8 +491,9 @@ async def thinker_tools(s, hist, a64, st):
                 if prev is not None and (prev[1].done() or prev[0] in st["pending"]) and time.monotonic() - prev[2] < CALL_REUSE_S:   # still waiting, or answered after the cut
                     cid, fut = prev[0], prev[1]; reused = True
                 else:
+                    drop_used_calls(st["reuse"], st)
                     cid = "call_" + os.urandom(6).hex(); fut = asyncio.get_running_loop().create_future()
-                    if not (TOOLS_ASYNC and cl["name"] in st.get("direct_tools", DIRECT_TOOLS)): st["pending"][cid] = fut; st["reuse"][key] = (cid, fut, time.monotonic())
+                    if not (TOOLS_ASYNC and cl["name"] in st.get("direct_tools", DIRECT_TOOLS)): st["pending"][cid] = fut; st["reuse"][key] = (cid, fut, time.monotonic(), st)
                     else: st["open_calls"][cid] = dict(cl, t=time.monotonic())
                 if st.get("announce") is not None and not st["announce"].is_set():   # TOOL_FIRST: the line is said, and its response open, before the call goes out in it
                     st["calling"] = True
@@ -585,6 +591,7 @@ class Sess:
                 tr = dict(type="response.output_audio_transcript.delta", response_id=e["response_id"], item_id=e["item_id"], output_index=0, content_index=0, delta=e.get("delta", ""))
                 try: await self.ws.send_str(json.dumps(tr))
                 except Exception: pass
+                if getattr(self, "sgl", False): return   # an SGLang-Omni client (SGLive) shows both kinds of text event, so it gets the one that server sends
             elif ty == "response.output_audio.done":
                 try: await self.ws.send_str(json.dumps(dict(type="response.output_audio_transcript.done", response_id=e["response_id"], item_id=e["item_id"], output_index=0, content_index=0)))
                 except Exception: pass
@@ -721,7 +728,7 @@ class Sess:
         if SPEAK_X: sysp = sysp + "\n\n" + SPEAK_X
         if self.notes: sysp = sysp + "\n\n" + "\n".join(self.notes[-3:])
         _TS[0] += 1; st = dict(text="", ntok=0, closed=False, done=False, cut=False, sid="t%d" % _TS[0], emit=((lambda e: self.send(**e)) if (getattr(self, "tev", False) or os.environ.get("THOUGHT_EVENTS") == "1" or self.tools) else None)); tk = None; said = r.get("resume_said", ""); info = dict(ev="reply", resumed=bool(r.get("resume_said"))); tts = None; rid = None; sent = 0.0
-        st.update(announce=asyncio.Event() if TOOL_FIRST and self.tools else None, base="", calls=[], tool_msgs=[], pending=self.pending, open_calls=self.open_calls, silent=self.silent, says=self.says, reuse=self.call_reuse, emit_std=True, tools=self.tools or None, sysp=sysp, lang=self.lang, released=r["ev"], direct_tools=self.opt("direct_tools", DIRECT_TOOLS), silent_tools=self.opt("silent_tools", set()))
+        st.update(announce=asyncio.Event() if self.tools and self.opt("tool_first", TOOL_FIRST and not self.opt("silent_tools", ())) else None, base="", calls=[], tool_msgs=[], pending=self.pending, open_calls=self.open_calls, silent=self.silent, says=self.says, reuse=self.call_reuse, emit_std=True, tools=self.tools or None, sysp=sysp, lang=self.lang, released=r["ev"], direct_tools=self.opt("direct_tools", DIRECT_TOOLS), silent_tools=self.opt("silent_tools", set()))
         tsrc = self.tsysp or self.sysp   # the thinker's own instructions (extra_body.think_instructions) if given, else the speaker's
         if THINK_PERSONA and tsrc: st["tsys"] = [{"role": "system", "content": tsrc + ("\n\n" + ABOUT_REF if ABOUT_REF else "")}]
         elif BARE_DEFAULT: st["tsys"] = []
@@ -990,6 +997,7 @@ class Sess:
                     continue
                 if eos or len(said) > 2500: break
             await seg_close(); info["nseg"] = box["nseg"]
+            drop_used_calls(self.call_reuse, st, completed=True)
             info.update(status="completed", nend=nend, fill=fill, clauses=ncl, thought_tokens=st["ntok"], seen_last=seen, cut=st["cut"], speech_s=round(sent, 2))
             if st.get("t_done"): info["t_thought_done"] = round(st["t_done"] - r["t_rel"], 2)
             if rid: await self.send(type="response.output_audio.done", response_id=rid); await self.send(type="response.done", response={"id": rid, "status": "completed"})
@@ -1104,6 +1112,7 @@ async def realtime(req):
             if not isinstance(e, dict): await se.send(type="error", error={"type": "invalid_request_error", "code": "invalid_event", "message": "an event must be a JSON object"}); continue
             ty = e.get("type")
             try:   # (open package 12-11) a bad event gets an error event; the session stays open
+                if e.get("type") == "session.update" and isinstance((e.get("session") or {}).get("sglang"), dict): se.sgl = True
                 e = sglang_event(e); ty = e.get("type")
                 if ty == "conversation.item.create" and (e.get("item") or {}).get("type") == "function_call_output":   # the OpenAI Realtime form of a tool result
                     it = e["item"]; e = dict(type="tool_result", call_id=it.get("call_id"), output=it.get("output", ""), **{k: it[k] for k in ("say", "speak") if k in it}); ty = "tool_result"
