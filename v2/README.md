@@ -19,7 +19,7 @@ The GPT-Live face (`/v1/live/sessions`) is `../live/` with `--engine-type v2`.
 ## Turn-taking switches (environment)
 
 Defaults below are the engine's own. The packages on Hugging Face / ModelScope start it with [`release.env`](release.env), the settings the release is benchmarked with
-(`TURN_THRS=0.7,0.6,0.5,0.35,0.25,0.15`, `TURN_QLANG=zh`, `FALLBACK=2.0`, `VAD_K=4`, `LONG_HOLD=0.5`, `FILL_HIST=0`, `FILL_ONCE=1`, `META_CUT=1`, `TOOL_FIRST=1`, `TOOL_QUICK=1`). To start the engine from this repository the same way:
+(`TURN_THRS=0.7,0.6,0.5,0.35,0.25,0.15`, `TURN_QLANG=zh`, `FALLBACK=2.0`, `VAD_K=4`, `LONG_HOLD=0.5`, `FILL_HIST=0`, `FILL_ONCE=1`, `META_CUT=1`, `TOOL_FIRST=1`, `TOOL_QUICK=1`, `BACKCHANNEL=1`). To start the engine from this repository the same way:
 `set -a; . v2/release.env; set +a; python v2/engine/gateway.py`.
 
 | Variable | Default | Meaning |

@@ -10,8 +10,8 @@ Code only: the weights are those of v2.0.3. Changed: this repository, and the ru
 The MLX and GGUF packages have engines of their own and do not make the listener's sounds yet.
 
 - **The listener's sounds** (`BACKCHANNEL`). When you only pause between two sentences, the model makes a short sound it writes itself
-  ("Mm-hm", "Okay", "Oh no") instead of starting its reply; the reply waits 0.75–1.1 s and goes on from the sound. Off in the engine; the packages take
-  the setting from `v2/release.env`. With more than `BC_MAX_TALKING` (4) people talking at once it switches itself off.
+  ("Mm-hm", "Okay", "Oh no") instead of starting its reply; the reply waits 0.75–1.1 s and goes on from the sound. **On in the packages**
+  (`v2/release.env`; `BACKCHANNEL=0 bash serve.sh …` turns it off), off when `v2/engine/gateway.py` is started by itself. With more than `BC_MAX_TALKING` (4) people talking at once it switches itself off.
   Replayed game sessions (synthetic speech, one H100), off → on:
 
   | sessions at once | replies that start while the user is still talking | first sound after an instruction | reply to an instruction | reply to a question |
@@ -20,6 +20,8 @@ The MLX and GGUF packages have engines of their own and do not make the listener
   | 4 (107 lines) | 51 → 8 | 0.80 → 0.57 s | 0.80 → 1.00 s | 0.68 → 0.72 s |
 
   Big Bench Audio, 400 questions, rule-based scoring with every disagreement read by hand: 390 right with the sounds, 390 without.
+  Real users of our demo, split by session (86 with, 80 without): first sound 0.56 / 0.51 s median, 0.92 / 1.02 s at p90; replies interrupted 41% / 38%; no missed answers in either.
+  Known: 8 of 136 sounds were in another language than the talk around them (an English "Mm-hm" in a Chinese one).
   Each sound is a response of its own with `metadata: {"backchannel": true}`; a client that counts or transcribes replies should skip those. A session turns
   them off with `extra_body: {"engine": {"backchannel": false}}`. The Live gateway does so for its sessions.
 - **The packages run the same runtime as this repository.** `gateway.py` in the packages now starts `v2/engine/gateway.py` with the settings in `v2/release.env`

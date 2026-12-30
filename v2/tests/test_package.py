@@ -11,7 +11,7 @@ def _mod(name):
 class Package(unittest.TestCase):
     def test_settings_do_not_override_the_environment(self):
         env = {"FALLBACK": "3"}; _mod("gateway").load(os.path.join(V2, "release.env"), env)
-        self.assertEqual(env["FALLBACK"], "3"); self.assertEqual(env["TURN_THRS"], "0.7,0.6,0.5,0.35,0.25,0.15"); self.assertIn(env["BACKCHANNEL"], ("0", "1"))
+        self.assertEqual(env["FALLBACK"], "3"); self.assertEqual(env["TURN_THRS"], "0.7,0.6,0.5,0.35,0.25,0.15"); self.assertEqual(env["BACKCHANNEL"], "1")
 
     def test_every_setting_is_read_by_the_engine(self):
         env = {}; _mod("gateway").load(os.path.join(V2, "release.env"), env)
