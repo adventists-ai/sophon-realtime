@@ -28,6 +28,17 @@ The MLX and GGUF packages have engines of their own and do not make the listener
   Settings that differ from the v2.0.3 packages: `VAD_K` 3.5 → 4, `FILL_HIST=0`, `FILL_ONCE=1`, `META_CUT=1`.
 - **`TOOL_FIRST=1`** (new switch, off in the engine, on in the packages): with tools declared the engine says nothing until the model has decided, as the packages did before.
   Without it, Live sessions with a character prompt refused lookups ("I can't check live weather") and did not say the result. 10 Live cases (7 lookups, 3 chats): all 7 results are said.
+- **`TOOL_QUICK=1`** (new switch, off in the engine, on in the packages): with tools declared the reply no longer waits for the whole thought. The model first sorts the request with one letter,
+  asked while the turn is being decided (about 0.1 s): it can be answered right away, one of the tools does it, or nothing here can do it. The reply starts at once in all three cases, in the last two with
+  its first words given ("Let me …", "I can't …"), and the speaker is told which tools there are. 84 requests, four tools, package 29B on one H100, 3 sessions at a time:
+
+  | | first sound, median | over 2 s | wrong openings (claims to do what it cannot, makes it up, or refuses what it then does) |
+  |---|---|---|---|
+  | thinks first (packages so far) | 2.48 s | 57 | 1 |
+  | speaks at once (engine default) | 0.60 s | 21 | 14 |
+  | `TOOL_QUICK=1` | 0.64 s | 6 | 0 |
+
+  A result that comes after a finished opening line ("Let me check the news.") is always told. Live: "I'll check" no longer counts as having told the result.
 - **24 GB cards: the speech model starts again.** `serve.sh` wrote 0.083317 instead of 0.1417 as the memory share of the speech model's first stage on a 24 GB card with the
   4-bit defaults (reported with the fix by LuckyStep on Hugging Face).
 - **Session options and plain chat** (#62): `extra_body.engine` sets `long_hold`, `twait`, `fallback`, `vad_k`, `direct_tools`, `fill_once`, `fill_hist`, `meta_cut` and

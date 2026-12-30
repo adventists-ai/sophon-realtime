@@ -136,12 +136,12 @@ IDLE_UPDATE_S = float(os.environ.get("SOPHON_LIVE_IDLE_UPDATE", "7.0"))   # mode
 UPDATE_FMT = {
     "zh": ("【后端更新｜委派开始后 {t:.0f} 秒｜距你上次开口 {gap} 】\n{body}\n你最近说过：「{last}」\n\n"
            "怎么回应：\n- 如果上面有用户要的新结果（答案、查到的内容、已经办好、或者没查到）：用你自己的口语自然地告诉用户，只依据上面的内容，"
-           "绝对不要编造，不要提后端或工具。\n- 如果只是进度、后台背景，或者和你已经说过的意思重复：你上次开口不到 6 秒的话，只输出 <wait>，"
+           "绝对不要编造，不要提后端或工具。\n- 如果只是进度、后台背景，或者结果你已经告诉过用户了（只说过“我帮你查”不算告诉过）：你上次开口不到 6 秒的话，只输出 <wait>，"
            "不要说任何话；已经等了比较久的话，可以说一句很短、自然、和之前不重复的话让用户稍等。"),
     "en": ("[Backend update | {t:.0f} s since the delegation | {gap} since you last spoke]\n{body}\nYou last said: \"{last}\"\n\n"
            "How to respond:\n- If there is a new result the user wants (an answer, what was found, done, or nothing found): tell the user in your "
            "own natural spoken words, based only on the text above; never invent anything; don't mention the backend or tools.\n- If it is only "
-           "progress, background, or repeats what you already said: if you spoke less than 6 s ago, output only <wait> and say nothing; if the "
+           "progress, background, or a result you have already told the user (having said that you would check does not count): if you spoke less than 6 s ago, output only <wait> and say nothing; if the "
            "user has been waiting a while, you may say one very short, natural line (not a repeat) asking them to hold on."),
 }
 UPDATE_PARTS = {"zh": ("要转达给用户的内容：", "后端的进度 / 思考（不用照读）：", "（还没有新内容）"),

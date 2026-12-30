@@ -1,0 +1,16 @@
+A voice assistant has only these tools:
+{tools}
+
+The assistant's instructions:
+"""
+{instructions}
+"""
+===
+Question: What does the user's request need?
+
+Options:
+A. It can be answered right away: small talk, opinions, feelings, jokes, stories, general knowledge, reasoning, a question about the assistant itself or about what the camera shows, or something the instructions or the conversation already tell
+B. One of the tools listed is needed for it
+C. It needs live information, a device action, an errand or a memory of an earlier conversation, and neither the tools nor the instructions cover it
+
+Answer with only the letter of the correct option.
