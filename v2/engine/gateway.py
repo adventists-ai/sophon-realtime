@@ -1001,11 +1001,13 @@ class Sess:
                     # waiting for it, and if that does not help it is asked for it. A reply never ends with a result that was not told.
                     if box.get("tell"): box["ask"] = True; info["tell"] = 2; continue
                     box["tell"] = True; info["tell"] = 1; sysp = (sysp or "") + "\n\n" + TOOL_TELL.get(self.lang, TOOL_TELL["en"]); continue
-                if not txt.strip() and not started and nempty < 3:
+                if not txt.strip() and not started and (nempty < 3 or (not tdone() and nempty < 4)):
                     # The speaker wrote nothing as its very first clause (seen with early speculation: the audio stops right after a word). This is not an answer:
                     # wait until the turn is really taken, give the thought a moment, and write again. A reply that never started is never reported as completed.
                     nempty += 1; info["empty_first"] = nempty; await r["ev"].wait(); t_h = time.monotonic()
-                    while not tdone() and st["ntok"] <= seen and time.monotonic() - t_h < 1.5: await asyncio.sleep(0.03)
+                    # After three empty clauses the thought itself is awaited (at most END_MAX s): a speaker that waits for the thinker writes nothing until it has something to say,
+                    # and ending the reply here would cut the thought before it calls a tool.
+                    while not tdone() and (st["ntok"] <= seen or nempty > 3) and time.monotonic() - t_h < (1.5 if nempty <= 3 else END_MAX): await asyncio.sleep(0.03)
                     continue
                 if not txt.strip():
                     # ENDW: the speaker has nothing more to say but the thinking is not complete: the reply does not end here; wait (at most END_MAX s) for the thought, then go on.
