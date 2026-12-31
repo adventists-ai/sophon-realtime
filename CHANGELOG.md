@@ -52,6 +52,15 @@ The MLX and GGUF packages have engines of their own and do not make the listener
   | `TOOL_QUICK=1` | 0.64 s | 6 | 0 |
 
   A result that comes after a finished opening line ("Let me check the news.") is always told. Live: "I'll check" no longer counts as having told the result.
+- **A tool's result is always told.** Two cases ended in silence, every time (full duplex, Live gateway). You ask for the weather, talk over "Let me check", and ask for the time: the time was looked up and
+  never said, because the speaker copied the turn before, which had ended on the same opening line. It is now asked for the result. And the weather, whose reply you had talked over, was dropped when it came:
+  with **`TOOL_LATE=1`** (new switch, off in the engine, on in the packages) it is told once nobody is speaking, unless you have cancelled or changed that request.
+  Live sessions with synthetic speech and a tool that answers after 1–14 s: the result the user was waiting for was told in 0 of 21 → 28 of 28 runs (7 situations, Chinese and English); after
+  "never mind the weather, tell me a joke" the forecast stayed unsaid in 8 of 8.
+- **The listener's sounds, when they are off for an utterance** (more than `BC_MAX_TALKING` people talking, or a session without them): with `LONG_HOLD=0` nothing held the reply back after a long
+  utterance. It now waits `BC_OFF_HOLD` (0.5 s). No change at the released settings, where `LONG_HOLD` is 0.5 already.
+- **The language of the sounds.** A session set to Chinese no longer opens with an English "Mm-hm" (the model writes one for a noise or a short word while nothing has been said yet); that sound is left out.
+  Arabic, Russian and other scripts are told apart from Latin, so an Arabic sound is not used again in an English turn.
 - **24 GB cards: the speech model starts again.** `serve.sh` wrote 0.083317 instead of 0.1417 as the memory share of the speech model's first stage on a 24 GB card with the
   4-bit defaults (reported with the fix by LuckyStep on Hugging Face).
 - **Session options and plain chat** (#62): `extra_body.engine` sets `long_hold`, `twait`, `fallback`, `vad_k`, `direct_tools`, `fill_once`, `fill_hist`, `meta_cut` and

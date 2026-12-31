@@ -16,8 +16,16 @@ MAX_AUDIO_S = 1.2
 RATE = 24000
 
 
+SCRIPTS = (("ja", "\u3040-\u30ff"), ("ko", "\uac00-\ud7af"), ("zh", "\u4e00-\u9fff"), ("ar", "\u0600-\u06ff"), ("ru", "\u0400-\u04ff"), ("he", "\u0590-\u05ff"), ("hi", "\u0900-\u097f"), ("th", "\u0e00-\u0e7f"), ("el", "\u0370-\u03ff"))
+
+
 def script_of(t):
-    return "ja" if re.search("[\u3040-\u30ff]", t) else "ko" if re.search("[\uac00-\ud7af]", t) else "zh" if re.search("[\u4e00-\u9fff]", t) else "latin"
+    """The writing of a text. Kana or hangul anywhere decides; otherwise the script with most letters, so a name in another script does not."""
+    n = {k: len(re.findall("[%s]" % r, t)) for k, r in SCRIPTS}
+    for k in ("ja", "ko"):
+        if n[k]: return k
+    n["latin"] = len(re.findall("[A-Za-z\u00c0-\u024f]", t)) / 3   # an alphabetic word against a character or two
+    k = max(n, key=n.get); return k if n[k] else "latin"
 
 
 def last_sentence(frames):
@@ -42,6 +50,11 @@ def parse(text):
     text = " ".join(text.split()); kind, word = text[:1], text[1:].strip(" .:：")
     if kind not in SOUND_KINDS or not word or len(word.split()) > 4 or len(word) > 24: return kind, ""
     return kind, word if word[-1] in "!?。！？…" else word + ("。" if script_of(word) in ("zh", "ja") else ".")
+
+
+def out_of_place(word, last_said, lang):
+    """An English sound as the first one of a session set to Chinese: with nothing said yet the model falls back to it on a noise or a short word. Other languages are what it heard."""
+    return lang == "zh" and not (last_said or "").strip() and script_of(word) == "latin"
 
 
 def trim(x):
