@@ -86,3 +86,13 @@ def test_audio():
     x = np.concatenate([np.zeros(9000), np.full(40000, 0.3), np.zeros(9000)]).astype(np.float32); y = BC.trim(x)
     assert len(y) == 28800 and abs(y[-1]) < 1e-6 and BC.trim(np.zeros(100, np.float32)).size == 0
     f = [np.full(320, 0.1, np.float32)] * 100 + [np.zeros(320, np.float32)] * 25 + [np.full(320, 0.1, np.float32)] * 100; assert len(BC.last_sentence(f)) == 110
+
+def test_scripts():
+    for t, k in (("تمام.", "ar"), ("嗯嗯。", "zh"), ("うんうん", "ja"), ("네", "ko"), ("Да", "ru"), ("D'accord", "latin"), ("我用iPhone拍的", "zh"), ("", "latin")): assert BC.script_of(t) == k, t
+
+def test_an_arabic_sound_is_not_kept_for_an_english_turn():
+    s = BC.Sounds(clock=clock); s.keep("B", "تمام.", 1, "أنا بخير"); assert s.take("B", "Sure, I can do that.") is None and s.take("B", "أهلاً بك")[0] == "تمام."
+
+def test_an_english_first_sound_in_a_chinese_session_is_left_out():
+    assert BC.out_of_place("Mm-hm.", "", "zh") and not BC.out_of_place("嗯嗯。", "", "zh") and not BC.out_of_place("Хорошо.", "", "zh")
+    assert not BC.out_of_place("Mm-hm.", "", "en") and not BC.out_of_place("Mm-hm.", "Sure, go on.", "zh")

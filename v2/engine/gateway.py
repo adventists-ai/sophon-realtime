@@ -108,7 +108,7 @@ TTS_STREAM = E("TTS_STREAM", "1") == "1"   # ask the speech server to send audio
 # Character streaming (as in v1). The speech request is opened as soon as a clause has CS_OPEN words (Chinese: CS_OPEN + 1 characters); everything the
 # speaker writes afterwards is appended to the SAME request through the mailbox the speech server reads every frame (plugin sophon_stream_tts;
 # gateway and speech server must see the same SOPHON_TTS_MAILBOX directory). One reply = one synthesis; only a deliberate wait closes it.
-MB = E("SOPHON_TTS_MAILBOX", "/dev/shm/sophon_tts"); CS_OPEN = int(E("CS_OPEN", "2")); LONG_HOLD, LONG_S = float(E("LONG_HOLD", "0")), float(E("LONG_S", "6")); WHOLE_G = E("WHOLE_G", "1") == "1"; os.makedirs(MB, exist_ok=True)
+MB = E("SOPHON_TTS_MAILBOX", "/dev/shm/sophon_tts"); CS_OPEN = int(E("CS_OPEN", "2")); LONG_HOLD, LONG_S = float(E("LONG_HOLD", "0")), float(E("LONG_S", "6")); BC_OFF_HOLD = float(E("BC_OFF_HOLD", "0.5")); WHOLE_G = E("WHOLE_G", "1") == "1"; os.makedirs(MB, exist_ok=True)
 
 # ---- telephony audio: G.711 mu-law / A-law at 8 kHz (OpenAI Realtime "audio/pcmu" / "audio/pcma", legacy "g711_ulaw" / "g711_alaw") ----
 _G711_DEC = {}
@@ -390,6 +390,13 @@ TOOL_NONE = {"zh": "用户这次要的事，你没有任何工具能办到。第
 TOOL_TELL = {"zh": "工具的结果已经在你的思考里，用户还没有听到。现在用一两句话把结果告诉他，不要重复刚才那句开场。",
              "en": "The tool's result is in your thoughts now and the user has not heard it. Tell it in one or two sentences; do not repeat your opening line."}
 SILENT_END = "\nConclusion: this was handled in the background and needs no words; say nothing more."
+# The result is in and the speaker still has nothing to add after TOOL_TELL (an earlier turn ended on the same opening line, and it copies that turn): it is asked for it, as the last message
+TOOL_ASK = {"zh": "（系统提示，不是用户说的）工具的结果出来了，用户还在等。现在直接把结果告诉用户，一两句话。",
+            "en": "(A note from the system, not from the user.) The tool's result is in and the user is still waiting for it. Tell them the result now, in one or two sentences."}
+# TOOL_LATE=1: the user spoke over a reply that was waiting for a tool and asked for something else. The first call's result is told when it comes, between the other replies.
+TOOL_LATE = E("TOOL_LATE", "0") == "1"
+TOOL_LATE_Q = {"zh": "（系统提示，不是用户说的）刚才被打断的那件事有结果了。\n调用：%s\n结果：%s\n如果用户后来说了不用、取消，或者改了要求，或者上面其实还没有结果，只回答 NO。否则用一两句口语把结果告诉用户，开头点明是哪件事，保留数字和名字。",
+               "en": "(A note from the system, not from the user.) The result of the request that was interrupted has come in.\nCall: %s\nResult: %s\nIf the user has since cancelled that request or changed it, or there is no result in it yet, answer only NO. Otherwise tell the user the result in one or two spoken sentences, in the language of the conversation; say first what it is about, and keep numbers and names."}
 def tool_lines(tools): return "\n".join("- %s: %s" % (f.get("name"), (f.get("description") or "").strip().split("\n")[0][:160]) for f in ((x.get("function") or {}) for x in tools or []))
 async def tool_letter(s, hist, a64, tools, sysp=""):
     """A / B / C, or "?" when the model gives no clear letter. Asked the way DuplexJev is trained to answer: the audio, then a question with lettered options; the conversation so far is one line of text"""
@@ -526,7 +533,7 @@ async def thinker_tools(s, hist, a64, st):
                 # the same call from a reply that was cut (the user went on talking) is still waiting for its result: reuse it, do not call twice
                 key = cl["name"] + json.dumps(cl["arguments"], sort_keys=True, ensure_ascii=False); prev = st["reuse"].get(key); reused = False
                 if prev is not None and (prev[1].done() or prev[0] in st["pending"]) and time.monotonic() - prev[2] < CALL_REUSE_S:   # still waiting, or answered after the cut
-                    cid, fut = prev[0], prev[1]; reused = True
+                    cid, fut = prev[0], prev[1]; reused = True; st.get("taken", set()).add(cid)
                 else:
                     drop_used_calls(st["reuse"], st)
                     cid = "call_" + os.urandom(6).hex(); fut = asyncio.get_running_loop().create_future()
@@ -548,6 +555,7 @@ async def thinker_tools(s, hist, a64, st):
                 if cid in st["open_calls"]:   # handed off: no waiting here; the result is a later session event
                     st["base"] += f"{reas.strip()}\n[called {cl['name']}({json.dumps(cl['arguments'], ensure_ascii=False)}) -> handed off; the result is not here yet and will be told to the user when it arrives]\n"; reas = ""; handed += 1
                     continue
+                st.get("owner", {})[cid] = st
                 try: out = await asyncio.wait_for(asyncio.shield(fut), TOOL_WAIT)   # shield: a cut reply leaves the call open for the reply that replaces it
                 except asyncio.TimeoutError: out = "后端暂时没有结果，请告诉用户稍后再试。" if (st.get("lang") or "zh") == "zh" else "error: the tool did not answer in time"; st["pending"].pop(cid, None)
                 else: st["pending"].pop(cid, None)
@@ -561,7 +569,7 @@ async def thinker_tools(s, hist, a64, st):
             if direct == "silent":
                 st["text"] += SILENT_END; break
             if direct:
-                st["text"] += "\nConclusion: tell the user what the result above says, in the session's language, keeping its facts, numbers and names."; break
+                st["direct"] = True; st["text"] += "\nConclusion: tell the user what the result above says, in the session's language, keeping its facts, numbers and names."; break
     except asyncio.CancelledError: raise
     except Exception as e: st["err"] = repr(e)[:300]
     st["done"] = True; st["closed"] = True; st["t_done"] = time.monotonic()
@@ -612,7 +620,7 @@ class Sess:
         self.tp = TurnPolicy(TCFG); self.check_task = None; self.nresp = 0; self.opts = {}   # opts: per-session engine options (engine_opts)
         self.sounds = BC.Sounds(); self.bc_task = None
         self.manual = False; self.mbuf = []; self.parts = []   # half duplex: audio since the last commit; committed / typed user parts not answered yet
-        self.tools = []; self.pending = {}; self.notes = []; self.audio_end = 0.0; self.saying = 0; self.say_lock = asyncio.Lock(); self.say_gen = 0; self.silent = set(); self.says = {}; self.open_calls = {}; self.call_reuse = {}   # tools and says (from v2h); open_calls: TOOLS_ASYNC hand-offs waiting for their result
+        self.tools = []; self.pending = {}; self.notes = []; self.audio_end = 0.0; self.saying = 0; self.say_lock = asyncio.Lock(); self.say_gen = 0; self.silent = set(); self.says = {}; self.open_calls = {}; self.call_reuse = {}; self.call_owner = {}; self.call_taken = set()   # tools and says (from v2h); open_calls: TOOLS_ASYNC hand-offs waiting for their result
     # turn state lives in the core policy; these names stay for the protocol handlers and the logs
     reply = property(lambda self: self.tp.reply)
     in_utt = property(lambda self: self.tp.in_utt)
@@ -742,7 +750,7 @@ class Sess:
             if kept: word, x = kept; info["kept"] = True
             else:
                 word = BC.parse(txt)[1]
-                if not word or word in self.tp.heard or not here(): return   # the same sound twice in one utterance is one too many
+                if not word or word in self.tp.heard or not here() or BC.out_of_place(word, last, self.lang): return   # the same sound twice in one utterance is one too many
                 x = BC.trim(await self.sound(word))
                 if len(x): self.sounds.keep(kind, word, x, last)
             if not len(x) or not here() or word in self.tp.heard: return
@@ -784,7 +792,8 @@ class Sess:
         _TS[0] += 1; st = dict(text="", ntok=0, closed=False, done=False, cut=False, sid="t%d" % _TS[0], emit=((lambda e: self.send(**e)) if (getattr(self, "tev", False) or os.environ.get("THOUGHT_EVENTS") == "1" or self.tools) else None)); tk = None; said = r.get("resume_said", ""); info = dict(ev="reply", resumed=bool(r.get("resume_said"))); tts = None; rid = None; sent = 0.0
         tfirst = bool(self.tools) and self.opt("tool_first", TOOL_FIRST and not self.opt("silent_tools", ()))
         quick = asyncio.create_task(tool_letter(s, hist, a64, self.tools, sysp)) if tfirst and self.opt("tool_quick", TOOL_QUICK) else None
-        st.update(announce=asyncio.Event() if tfirst else None, base="", calls=[], tool_msgs=[], pending=self.pending, open_calls=self.open_calls, silent=self.silent, says=self.says, reuse=self.call_reuse, emit_std=True, tools=self.tools or None, sysp=sysp, lang=self.lang, released=r["ev"], direct_tools=self.opt("direct_tools", DIRECT_TOOLS), silent_tools=self.opt("silent_tools", set()))
+        st.update(announce=asyncio.Event() if tfirst else None, base="", calls=[], tool_msgs=[], pending=self.pending, open_calls=self.open_calls, silent=self.silent, says=self.says, reuse=self.call_reuse, owner=self.call_owner, taken=self.call_taken, emit_std=True, tools=self.tools or None, sysp=sysp, lang=self.lang, released=r["ev"], direct_tools=self.opt("direct_tools", DIRECT_TOOLS), silent_tools=self.opt("silent_tools", set()))
+        r["st"] = st
         if quick is not None: sysp = ((sysp or "") + "\n\n" + TOOL_NOTE.get(self.lang, TOOL_NOTE["en"]) % tool_lines(self.tools)).strip()   # the speaker never sees the tools' schemas: it is told what there is
         tsrc = self.tsysp or self.sysp   # the thinker's own instructions (extra_body.think_instructions) if given, else the speaker's
         if THINK_PERSONA and tsrc: st["tsys"] = [{"role": "system", "content": tsrc + ("\n\n" + ABOUT_REF if ABOUT_REF else "")}]
@@ -815,7 +824,8 @@ class Sess:
                 # LONG_HOLD: with character streaming the first sound comes ~0.1 s after the turn is taken, so every wrong take-over inside a long, multi-sentence
                 # utterance becomes audible (before, the speech model needed ~0.6 s and most of them were withdrawn unheard). After a LONG utterance (>= LONG_S s)
                 # the reply waits LONG_HOLD s before its first sound: if the user goes on, it is withdrawn silently and merged. Short questions are not delayed.
-                lh = self.opt("long_hold", LONG_HOLD)
+                # With BACKCHANNEL=1 the sounds do this work and LONG_HOLD may be 0; an utterance that gets none (machine busy, or the session turned them off) waits BC_OFF_HOLD s instead.
+                lh = self.opt("long_hold", max(LONG_HOLD, BC_OFF_HOLD) if TCFG.backchannel and not self.tp.bc and r.get("frames") else LONG_HOLD)
                 if lh > 0 and r.get("why_rel") != "heard" and isinstance(a64, str) and a64 and len(a64) * 3 / 4 / 32000 >= LONG_S: info["long_hold"] = lh; await asyncio.sleep(lh)
                 self.nresp += 1; rid = f"resp_{id(self) % 100000}_{self.nresp}"; st["rid"] = rid; await self.send(type="response.created", response={"id": rid, "status": "in_progress"})
                 info["spec_to_rel"] = round(r["t_rel"] - r["t0"], 3); info["rel_to_here"] = round(time.monotonic() - r["t_rel"], 3); t_c = time.monotonic()
@@ -882,6 +892,7 @@ class Sess:
                 after its first words are already on their way, the clause stops in front of the guarded word and the caller buys time from there."""
                 op = box.get("open", "") if not said_.strip() else ""   # TOOL_QUICK: the first words of the reply
                 msgs = ([{"role": "system", "content": sysp}] if sysp else []) + hist_msgs(hist, False) + [{"role": "user", "content": UC(a64)}, {"role": "assistant", "reasoning": reasoning, "content": lead_in(said_ + op)}]
+                if box.get("ask"): msgs[-1:] = [{"role": "assistant", "content": said_[: box["at"]].strip()}, {"role": "user", "content": TOOL_ASK.get(self.lang, TOOL_ASK["en"])}, {"role": "assistant", "reasoning": reasoning, "content": said_[box["at"]:]}]
                 body = dict(model=(SPKV.get() or SPK), messages=msgs, temperature=0, max_tokens=max_new, stream=True, add_generation_prompt=False, chat_template_kwargs={"enable_thinking": False, "prefill_last": True})
                 txt = op; eos = False; on = False; blocked = False; cur = ""; m = None; base = box["text"]
                 async with s.post(U, json=body) as resp:
@@ -985,8 +996,10 @@ class Sess:
                 if not txt.strip() and not started and r.get("heard") and not box.get("told"):
                     # after the sound alone the speaker takes the turn for done: it is told what it said instead of writing on from it
                     box["told"] = True; sysp = (sysp or "") + f"\n\nWhile the user was speaking you already said: {r['heard']} Now go on with the reply itself; do not acknowledge again and do not repeat it."; continue
-                if not txt.strip() and quick is not None and box.get("at") == len(said) and not box.get("tell") and not st["text"].endswith(SILENT_END):
-                    # TOOL_QUICK: "Let me check the news." is a whole sentence, so the speaker can take its reply for finished when the result comes: it is told once that the user is still waiting for it
+                if not txt.strip() and (tfirst or st.get("direct")) and box.get("at") == len(said) and not box.get("ask") and not st["text"].endswith(SILENT_END):
+                    # "Let me check the news." is a whole sentence, so the speaker can take its reply for finished when the result comes: it is told once that the user is still
+                    # waiting for it, and if that does not help it is asked for it. A reply never ends with a result that was not told.
+                    if box.get("tell"): box["ask"] = True; info["tell"] = 2; continue
                     box["tell"] = True; info["tell"] = 1; sysp = (sysp or "") + "\n\n" + TOOL_TELL.get(self.lang, TOOL_TELL["en"]); continue
                 if not txt.strip() and not started and nempty < 3:
                     # The speaker wrote nothing as its very first clause (seen with early speculation: the audio stops right after a word). This is not an answer:
@@ -1071,7 +1084,7 @@ class Sess:
             if st.get("t_done"): info["t_thought_done"] = round(st["t_done"] - r["t_rel"], 2)
             if rid: await self.send(type="response.output_audio.done", response_id=rid); await self.send(type="response.done", response={"id": rid, "status": "completed"})
         except asyncio.CancelledError:
-            info.update(status="cancelled:" + str(r.get("why")))
+            info.update(status="cancelled:" + str(r.get("why"))); st["gone"] = r.get("why") if r.get("released") and said.strip() and not r.get("merged") else "withdrawn"
             if rid: await self.send(type="response.done", response={"id": rid, "status": "cancelled"})
         except Exception as e:
             info.update(status="error", err=repr(e)[:300])
@@ -1092,6 +1105,31 @@ class Sess:
                 self.hist.append({"user": a64, "text": (htxt + "".join(r.get("say_extra", []))).strip(), "tool_msgs": st.get("tool_msgs") or []}); self.last_said = said.strip()
             if not r.get("relook"): self.tp.reply_done(r)   # relook: this reply is being prepared again with the camera frame
             info.update(gw=GW_VERSION, wait=r.get("wait"), why=r.get("why_rel"), merged=bool(r.get("merged")), user_sec=round(len(base64.b64decode(a64)) / 32000, 1) if isinstance(a64, str) and a64 else 0, text_in=(a64.get("text") or "")[:200] if isinstance(a64, dict) else None, reply=said[:600], thought=st["text"][-400:], ts=round(time.time(), 3), sid=getattr(self, "sid", None), lang=self.lang, max_pf=round(self.max_pf, 3), calls=[{k: v for k, v in c.items()} for c in st.get("calls", [])]); LOG.write(json.dumps(info, ensure_ascii=False) + "\n"); LOG.flush()
+async def _sess_late(self, cl, out):
+    """TOOL_LATE: the result of a call whose reply the user spoke over. It is told once nobody is speaking, unless a later reply took the call over or the user no longer wants it."""
+    t = time.monotonic(); cid = cl["call_id"]; info = dict(ev="tool_late", call_id=cid, name=cl["name"], sid=getattr(self, "sid", None))
+    def busy():
+        r = self.reply; x = (r or {}).get("st")
+        if self.tp.in_utt: return True
+        return r is not None and "task" in r and not r["task"].done() and (not r.get("released") or x is None or not (x["done"] or x["closed"] or x["calls"]))   # that reply may still make the same call
+    try:
+        for _ in range(3):
+            while busy() and time.monotonic() - t < 60: await asyncio.sleep(0.05)
+            if busy() or cid in self.call_taken: info["drop"] = "taken" if cid in self.call_taken else "busy"; return
+            r = self.reply; gen = self.tp.gen; msgs = hist_msgs(self.hist, False)
+            if r is not None and "task" in r and not r["task"].done() and r.get("a64"): msgs += [{"role": "user", "content": UC(r["a64"])}, {"role": "assistant", "content": r.get("said") or "…"}]
+            msgs = ([{"role": "system", "content": self.sysp}] if self.sysp else []) + msgs + [{"role": "user", "content": TOOL_LATE_Q.get(self.lang, TOOL_LATE_Q["en"]) % (json.dumps({"name": cl["name"], "arguments": cl["arguments"]}, ensure_ascii=False)[:600], out[:1500])}]
+            j = await post(self.s, dict(model=LM, temperature=0, max_tokens=200, chat_template_kwargs={"enable_thinking": False}, messages=msgs))
+            txt = CLEAN((j["choices"][0]["message"].get("content") or "").strip()).strip(); info["text"] = txt[:200]
+            if not txt or re.match(r"NO\b|<", txt) or tool_mark(txt, self.tools) is not None: info["drop"] = "not wanted"; return
+            def talking():   # a reply that is writing or speaking goes first; one that waits quietly (for its own tool) lets this in between, and starts only after it
+                r = self.reply; return r is not None and r.get("released") and "task" in r and not r["task"].done() and not r.get("quiet")
+            while talking() and gen == self.tp.gen and time.monotonic() - t < 60: await asyncio.sleep(0.03)
+            if gen == self.tp.gen and not self.tp.in_utt: await self.say(txt); return   # the user went on meanwhile: look again at what they want
+        info["drop"] = "user went on"
+    except Exception as e: info["err"] = repr(e)[:200]
+    finally: info["dt"] = round(time.monotonic() - t, 2); LOG.write(json.dumps(info, ensure_ascii=False) + "\n"); LOG.flush()
+Sess.late = _sess_late
 _SAY_SPLIT = re.compile(r"(?<=[。！？!?…；;\n])")
 def say_segments(text, n=None):
     """sentence groups of at most n characters (one talker synthesis each: a single synthesis of several hundred characters skips or cuts its end)"""
@@ -1270,7 +1308,10 @@ async def realtime(req):
                         if fut is not None and not fut.done():
                             if e.get("speak") is False: se.silent.add(e.get("call_id"))
                             if e.get("say"): se.says[e.get("call_id")] = str(e["say"])[:2000]
-                            fut.set_result(str(e.get("output", "")))
+                            fut.set_result(str(e.get("output", ""))); own = se.call_owner.pop(e.get("call_id"), None)
+                            if TOOL_LATE and own is not None and own.get("gone") == "barge_in" and e.get("speak") is not False:
+                                cl = next((c for c in own["calls"] if c["call_id"] == e.get("call_id")), None); se.pending.pop(e.get("call_id"), None)
+                                if cl and cl["name"] not in se.opt("silent_tools", ()): asyncio.create_task(se.late(cl, str(e.get("say") or e.get("output") or "")))
                         elif e.get("call_id") in se.open_calls:   # 12-10 TOOLS_ASYNC: a handed-off call's result, whenever it comes
                             o = se.open_calls.pop(e.get("call_id")); txt = str(e.get("say") or e.get("output") or "").strip()[:2000]
                             LOG.write(json.dumps(dict(ev="tool_result_async", call_id=e.get("call_id"), name=o.get("name"), age=round(time.monotonic() - o.get("t", 0), 1), speak=e.get("speak", True), n=len(txt)), ensure_ascii=False) + "\n"); LOG.flush()
