@@ -6,6 +6,10 @@ repository, the weights on Hugging Face / ModelScope (git tags with the same nam
 
 ## Next (after v2.1.0)
 
+- **A reply no longer ends before it has begun.** When the speaker wrote nothing three times in a row, the reply was closed as finished, and the thought was cut before it
+  called its tool: the user heard only "Okay" and nothing happened. The v2.2 speaker waits for the thinker in silence, so it met this limit often. Now the thought is awaited
+  (at most `END_MAX`) as long as it is not complete. Voice-controlled game sessions on the v2.2 Preview: 8 of 53 finished replies did nothing before; after the change the same
+  state came up 9 times in 41 replies and the tool was called every time.
 - **Live gateway: `session.response.cancel` in full duplex** stops the current reply only, like the user talking over it. Until now nothing was heard for the rest of the
   session: the cancel closed a gate that only a commit or a say opens again, and full duplex has no commits. Delegations that are open go on, and their results are said.
   Half duplex is unchanged. `SOPHON_LIVE_DUPLEX_CANCEL=0` brings the old behaviour back.
